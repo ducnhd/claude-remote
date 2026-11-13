@@ -97,6 +97,10 @@ func TestWebSocketTerminal(t *testing.T) {
 	server := NewServer(cfg, auth)
 	server.registerRoutes()
 
+	// The stand-in is cat, which rejects Claude's flags and exits at once;
+	// this test is about the WebSocket bridge, not the flags.
+	server.terminal.args = nil
+
 	// Pre-start terminal in the test directory
 	if err := server.terminal.StartInDir(dir); err != nil {
 		t.Fatal(err)

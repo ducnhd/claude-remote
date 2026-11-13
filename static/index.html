@@ -9,12 +9,15 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Claude Remote</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/icon-180.png">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
   <style>.xterm { position: absolute; left: -9999px; }</style>
 </head>
 <body>
   <header id="header">
+    <button id="btn-sessions" type="button" title="Sessions, automations, notifications">☰<span id="sessions-badge" class="badge hidden"></span></button>
     <span id="status-dot" class="dot disconnected"></span>
     <span>Claude Remote</span>
     <span id="status-text">Not connected</span>
@@ -65,6 +68,96 @@
     <div id="preview-messages"></div>
   </div>
 
+  <!-- Workspace: every agent session, its state, usage, entry points -->
+  <div id="screen-sessions" class="screen">
+    <div class="sub-toolbar">
+      <button id="btn-sessions-back" class="tool-btn" type="button">←</button>
+      <span class="sub-title">Sessions</span>
+      <span id="usage-pill" class="usage-pill hidden"></span>
+    </div>
+    <div class="ws-actions">
+      <button id="btn-new-session" class="ws-primary" type="button">＋ New session</button>
+      <button id="btn-automations" type="button">⏰ Automations</button>
+      <button id="btn-notify" type="button">🔔 Notify me</button>
+    </div>
+    <div id="sessions-list"></div>
+  </div>
+
+  <!-- New session: agent, folder, worktree, first prompt -->
+  <div id="screen-new" class="screen">
+    <div class="sub-toolbar">
+      <button id="btn-new-back" class="tool-btn" type="button">←</button>
+      <span class="sub-title">New session</span>
+    </div>
+    <form id="new-form" class="ws-form">
+      <label>Agent <select id="new-agent"></select></label>
+      <label>Folder <input id="new-dir" list="dir-suggestions" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="~/Desktop/project"></label>
+      <datalist id="dir-suggestions"></datalist>
+      <label class="ws-check"><input id="new-worktree" type="checkbox" checked> Own worktree and branch (git repos), so agents never collide</label>
+      <label>Name <input id="new-name" placeholder="Fix login bug (optional)"></label>
+      <label>First prompt <textarea id="new-prompt" rows="4" placeholder="What should it do? (optional)"></textarea></label>
+      <button type="submit" class="ws-primary">Start</button>
+      <div id="new-error" class="ws-error"></div>
+    </form>
+  </div>
+
+  <!-- Changes of a session: files, diffs, commit, push, PR -->
+  <div id="screen-changes" class="screen">
+    <div class="sub-toolbar">
+      <button id="btn-changes-back" class="tool-btn" type="button">←</button>
+      <span id="changes-title" class="sub-title"></span>
+      <button id="btn-changes-refresh" class="tool-btn" type="button">⟳</button>
+    </div>
+    <div id="changes-files"></div>
+    <div id="commit-box">
+      <textarea id="commit-msg" rows="3" placeholder="Commit message"></textarea>
+      <div class="ws-row">
+        <button id="btn-draft-msg" type="button">✨ Draft</button>
+        <button id="btn-commit" type="button">Commit</button>
+        <button id="btn-commit-push" class="ws-primary" type="button">Commit &amp; push</button>
+      </div>
+      <div class="ws-row">
+        <label class="ws-check"><input id="pr-draft" type="checkbox"> Draft PR</label>
+        <button id="btn-open-pr" type="button">⇪ Open pull request</button>
+      </div>
+      <div id="changes-result" class="ws-result"></div>
+    </div>
+  </div>
+
+  <div id="screen-diff" class="screen">
+    <div class="sub-toolbar">
+      <button id="btn-diff-back" class="tool-btn" type="button">←</button>
+      <span id="diff-title" class="sub-title"></span>
+    </div>
+    <pre id="diff-text"></pre>
+  </div>
+
+  <!-- Automations: prompts that start a session on a schedule -->
+  <div id="screen-automations" class="screen">
+    <div class="sub-toolbar">
+      <button id="btn-auto-back" class="tool-btn" type="button">←</button>
+      <span class="sub-title">Automations</span>
+    </div>
+    <div id="auto-list"></div>
+    <form id="auto-form" class="ws-form">
+      <div class="ws-form-title">New automation</div>
+      <label>Name <input id="auto-name" placeholder="Nightly deps"></label>
+      <label>Agent <select id="auto-agent"></select></label>
+      <label>Folder <input id="auto-dir" list="dir-suggestions" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+      <label>Prompt <textarea id="auto-prompt" rows="3" placeholder="Rerun the flaky e2e specs and fix the worst one."></textarea></label>
+      <div class="ws-row">
+        <label>Every <select id="auto-every"><option value="day">day</option><option value="week">week</option><option value="hour">hour</option></select></label>
+        <label id="auto-weekday-wrap" class="hidden">on <select id="auto-weekday">
+          <option value="1">Mon</option><option value="2">Tue</option><option value="3">Wed</option><option value="4">Thu</option><option value="5">Fri</option><option value="6">Sat</option><option value="0">Sun</option>
+        </select></label>
+        <label id="auto-time-wrap">at <input id="auto-time" type="time" value="02:00"></label>
+      </div>
+      <label class="ws-check"><input id="auto-worktree" type="checkbox" checked> Own worktree and branch</label>
+      <button type="submit" class="ws-primary">Save</button>
+      <div id="auto-error" class="ws-error"></div>
+    </form>
+  </div>
+
   <!-- Screen 3: Handoff Mode Selector (NEW) -->
   <div id="screen-handoff" class="screen">
     <div class="picker-title">Continue from computer</div>
@@ -93,6 +186,7 @@
     <div id="chat-toolbar">
       <button id="btn-back" title="Choose another folder">←</button>
       <span id="chat-dir"></span>
+      <button id="btn-changes" class="tool-btn" type="button" title="Review, commit and open a PR">± Changes</button>
     </div>
     <div id="xterm-hidden"></div>
     <div id="output-scroll">
@@ -126,5 +220,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
   <script src="/voice.js"></script>
   <script src="/app.js"></script>
+  <script src="/workspace.js"></script>
 </body>
 </html>

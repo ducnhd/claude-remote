@@ -13,7 +13,9 @@ type Config struct {
 	ClaudePath  string       `json:"claude_path"`
 	Tunnel      Tunnel       `json:"tunnel"`
 	Wake        []WakeDevice `json:"wake,omitempty"`
-	DataDir     string       `json:"-"`
+	// Agents adds coding agent CLIs (or overrides built-ins by name).
+	Agents  []AgentDef `json:"agents,omitempty"`
+	DataDir string     `json:"-"`
 }
 
 // Tunnel describes how the phone reaches this Mac.

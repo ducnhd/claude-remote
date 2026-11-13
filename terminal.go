@@ -102,6 +102,13 @@ type TerminalManager struct {
 	// gen identifies the current pty session; goroutines from an older
 	// session must not clobber state belonging to a newer one.
 	gen uint64
+	// extraEnv is appended to childEnv(): it tells hooks which workspace
+	// session they belong to.
+	extraEnv []string
+	// observe, when set, sees every chunk of output (activity tracking).
+	observe func([]byte)
+	// onExit, when set, runs after the process of a session has exited.
+	onExit func()
 }
 
 func NewTerminalManager(cmd string, args []string) *TerminalManager {
@@ -135,7 +142,7 @@ func (tm *TerminalManager) start(dir string, args []string) error {
 	}
 	tm.buffer.Clear()
 	tm.dir = dir
-	sess, err := startPTY(tm.cmd, args, dir, childEnv())
+	sess, err := startPTY(tm.cmd, args, dir, append(childEnv(), tm.extraEnv...))
 	if err != nil {
 		return fmt.Errorf("start pty: %w", err)
 	}
@@ -248,14 +255,21 @@ func (tm *TerminalManager) markStopped(gen uint64, sess ptySession) {
 		tm.running = false
 		tm.pty = nil
 	}
+	onExit := tm.onExit
 	tm.mu.Unlock()
 	if sess != nil {
 		sess.Close()
+		if !stale && onExit != nil {
+			onExit()
+		}
 	}
 }
 
 // publish appends output to the backlog and fans it out to every client.
 func (tm *TerminalManager) publish(data []byte) {
+	if tm.observe != nil {
+		tm.observe(data)
+	}
 	tm.outMu.Lock()
 	defer tm.outMu.Unlock()
 	tm.buffer.Write(data)

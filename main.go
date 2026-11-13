@@ -39,6 +39,10 @@ func main() {
 		cmdDoctor()
 	case "wake":
 		cmdWake()
+	case "hook":
+		cmdHook() // run by Claude Code hooks, not by people
+	case "statusline":
+		cmdStatusline() // run by Claude Code's status line
 	case "version":
 		fmt.Printf("claude-remote %s\n", version)
 	default:

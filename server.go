@@ -29,31 +29,44 @@ type Server struct {
 	files    *FileBrowser
 	tunnel   *TunnelManager
 	video    *VideoManager
-	mux      *http.ServeMux
-	useTLS   bool
+	work     *Workspace
+	usage    *UsageStore
+	push     *Pusher
+	sched    *Scheduler
+	// claudeArgs: the inline TUI, hooks and status line (claudeSettings),
+	// and --add-dir for photos sent from the phone.
+	claudeArgs []string
+	mux        *http.ServeMux
+	useTLS     bool
 	// authLimiter throttles token guessing on the public endpoints.
 	authLimiter *limiter
 }
 
-// claudeArgs forces the inline renderer. With "tui": "fullscreen" in the
-// user's settings Claude switches to the alternate screen, which has no
-// scrollback, so the phone could never scroll back through earlier output.
-var claudeArgs = []string{"--settings", `{"tui":"default"}`}
-
 func NewServer(cfg *Config, auth *Auth) *Server {
 	// Claude refuses to start if an --add-dir target is missing.
 	os.MkdirAll(uploadsDir(cfg), 0o700)
-	return &Server{
+	s := &Server{
 		config: cfg,
 		auth:   auth,
 		// --add-dir lets Claude read photos sent from the phone without asking.
-		terminal:    NewTerminalManager(cfg.ClaudePath, append(append([]string{}, claudeArgs...), "--add-dir", uploadsDir(cfg))),
+		claudeArgs:  []string{"--settings", claudeSettings(selfPath()), "--add-dir", uploadsDir(cfg)},
+		work:        NewWorkspace(cfg.DataDir),
+		usage:       NewUsageStore(cfg.DataDir),
+		push:        NewPusher(cfg.DataDir),
 		files:       NewFileBrowser(cfg.AllowedDirs),
 		tunnel:      NewTunnelManager(cfg.Tunnel, cfg.Port),
 		video:       NewVideoManager(),
 		mux:         http.NewServeMux(),
 		authLimiter: newLimiter(10, 6*time.Second), // 10 burst, ~10/min sustained
 	}
+	// The classic single session is the workspace session "main".
+	s.terminal = NewTerminalManager(cfg.ClaudePath, s.claudeArgs)
+	s.terminal.extraEnv = s.hookEnv(mainSessionID)
+	s.work.notify = s.notifySession
+	s.sched = NewScheduler(cfg.DataDir, s.startScheduled)
+	s.work.add(&LiveSession{ID: mainSessionID, Name: "Main", Agent: "claude", Created: time.Now(),
+		tm: s.terminal, usesHook: true})
+	return s
 }
 
 // PublicBase returns the base URL a phone should use to reach this server.
@@ -78,7 +91,22 @@ func (s *Server) registerRoutes() {
 	// whole internet mint handoff tokens. MCP lives on the localhost listener.
 
 	// Protected API + WebSocket routes (require JWT)
-	s.mux.Handle("/ws/term", s.protect(s.terminal.WebSocketHandler()))
+	s.mux.Handle("/ws/term", s.protect(s.handleTermWS))
+	s.mux.Handle("/api/live", s.protect(s.handleLiveList))
+	s.mux.Handle("/api/live/start", s.protect(s.handleLiveStart))
+	s.mux.Handle("/api/live/stop", s.protect(s.handleLiveStop))
+	s.mux.Handle("/api/live/events", s.protect(s.handleLiveEvents))
+	s.mux.Handle("/api/usage", s.protect(s.handleUsage))
+	s.mux.Handle("/api/push/key", s.protect(s.handlePushKey))
+	s.mux.Handle("/api/push/subscribe", s.protect(s.handlePushSubscribe))
+	s.mux.Handle("/api/push/unsubscribe", s.protect(s.handlePushUnsubscribe))
+	s.mux.Handle("/api/push/test", s.protect(s.handlePushTest))
+	s.mux.Handle("/api/git/status", s.protect(s.handleGitStatus))
+	s.mux.Handle("/api/git/diff", s.protect(s.handleGitDiff))
+	s.mux.Handle("/api/git/commit", s.protect(s.handleGitCommit))
+	s.mux.Handle("/api/git/message", s.protect(s.handleGitMessage))
+	s.mux.Handle("/api/git/pr", s.protect(s.handleGitPR))
+	s.mux.Handle("/api/automations", s.protect(s.handleSchedules))
 	s.mux.Handle("/ws/vnc", s.protect(s.handleVNC))
 	s.mux.Handle("/api/clipboard", s.protect(s.handleClipboard))
 	s.mux.Handle("/api/wol", s.protect(s.handleWakeLAN))
@@ -266,6 +294,7 @@ func (s *Server) handleClaudeStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("Claude started successfully in %s", resolved)
+	s.markMainStarted(resolved)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "started", "dir": resolved})
 }
 
@@ -327,6 +356,7 @@ func (s *Server) loadTLSConfig() (*tls.Config, error) {
 
 func (s *Server) Run() error {
 	s.registerRoutes()
+	go s.sched.Run()
 	addr := fmt.Sprintf("%s:%d", s.config.BindHost(), s.config.Port)
 
 	srv := &http.Server{
@@ -398,7 +428,8 @@ func (s *Server) Run() error {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	s.terminal.Stop()
+	s.sched.Close()
+	s.stopAllLive()
 	s.tunnel.Stop()
 	localSrv.Shutdown(ctx)
 	if err := srv.Shutdown(ctx); err != nil && runErr == nil {
@@ -435,6 +466,13 @@ func (r *statusRecorder) Write(b []byte) (int, error) {
 }
 
 // Hijack is required so WebSocket upgrades still work behind the logger.
+// Flush lets streaming responses (/api/live/events) through the access log.
+func (r *statusRecorder) Flush() {
+	if f, ok := r.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
 func (r *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	h, ok := r.ResponseWriter.(http.Hijacker)
 	if !ok {
@@ -471,6 +509,7 @@ func (s *Server) localHandler() http.Handler {
 	mux.HandleFunc("/health", s.handleHealth)
 	mux.HandleFunc("/local/pair", s.handleLocalPair)
 	mux.HandleFunc("/local/status", s.handleLocalStatus)
+	mux.HandleFunc("/local/hook", s.handleLocalHook)
 	return mux
 }
 

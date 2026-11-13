@@ -351,3 +351,16 @@ const taskTemplate = `<?xml version="1.0" encoding="UTF-16"?>
   </Actions>
 </Task>
 `
+
+// execNames lists the file names a command can have on disk.
+func execNames(cmd string) []string {
+	if filepath.Ext(cmd) != "" {
+		return []string{cmd}
+	}
+	return []string{cmd + ".exe", cmd + ".cmd", cmd + ".bat", cmd}
+}
+
+func isExecutable(os.FileInfo) bool { return true }
+
+// shellQuote quotes a path for the shell that runs Claude Code hooks.
+func shellQuote(s string) string { return `"` + s + `"` }

@@ -14,6 +14,9 @@
   const urlParams = new URLSearchParams(location.search);
   const handoffDir = urlParams.get('dir');
   const handoffMode = urlParams.get('mode');
+  // Which workspace session the chat shows ("main" is the classic one).
+  // A push notification opens /?session=<id>.
+  let sessionId = urlParams.get('session') || 'main';
 
   const quickDirs = [
     { name: 'Desktop', icon: '🖥️' },
@@ -192,6 +195,8 @@
         alert('Error: ' + data.error);
         return;
       }
+      cleanup();
+      sessionId = 'main';
       showScreen('screen-chat');
       setDirLabel('chat-dir', body.dir);
       // Clear old output
@@ -613,7 +618,7 @@
   function connectWS() {
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(proto + '//' + location.host + '/ws/term');
+    ws = new WebSocket(proto + '//' + location.host + '/ws/term?id=' + encodeURIComponent(sessionId));
     ws.binaryType = 'arraybuffer';
     let opened = false;
 
@@ -948,8 +953,31 @@
   }).catch(() => {});
   wolBtn.addEventListener('click', () => wolMenu.classList.toggle('hidden'));
 
+  // --- Workspace sessions (workspace.js drives the list) ---
+  // Show another session's terminal in the chat screen.
+  function openSession(id, label) {
+    cleanup();
+    sessionId = id;
+    showScreen('screen-chat');
+    document.getElementById('chat-dir').textContent = label || '';
+    document.getElementById('chat-dir').title = label || '';
+    initTerminal();
+    connectWS();
+    document.dispatchEvent(new CustomEvent('cr:session', { detail: { id } }));
+  }
+  window.CR = {
+    openSession,
+    currentSession: () => sessionId,
+    selectedDir: () => selectedDir,
+    showScreen,
+    escapeHtml,
+  };
+
   // --- Init ---
-  if (handoffDir && handoffMode) {
+  if (urlParams.get('session')) {
+    openSession(sessionId, '');
+    history.replaceState(null, '', '/');
+  } else if (handoffDir && handoffMode) {
     showHandoffScreen(handoffDir, handoffMode);
   } else {
     initPicker();

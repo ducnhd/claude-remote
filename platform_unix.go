@@ -145,3 +145,11 @@ const plistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
 </dict>
 </plist>
 `
+
+// execNames lists the file names a command can have on disk.
+func execNames(cmd string) []string { return []string{cmd} }
+
+func isExecutable(st os.FileInfo) bool { return st.Mode()&0o111 != 0 }
+
+// shellQuote quotes a path for the shell that runs Claude Code hooks.
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }

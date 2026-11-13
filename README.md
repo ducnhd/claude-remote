@@ -14,6 +14,11 @@ Your Mac runs a Go server that wraps Claude Code in a pseudo-terminal. Your phon
 - **Folder picker** — browse Desktop/Downloads/Documents, choose working directory
 - **Chat UI** — native text input with IME support, colored terminal output with smooth native scrolling
 - **Quick actions** — Enter, Accept (y), Reject (n), Esc, Ctrl+C buttons for Claude's prompts
+- **Several agents at once** — ☰ Sessions: start Claude, Codex, OpenCode, Gemini (or any CLI in config `agents`) side by side, each in its own git worktree and `cr/<name>` branch so they never edit the same checkout; live state per session (working / needs you / done)
+- **Push notifications** — the phone buzzes when a session needs you or finishes (Claude Code hooks; other agents via the OSC 7501 status sequence). On iPhone: Share → Add to Home Screen, open it from there, ☰ → 🔔 Notify me
+- **Review and ship** — ± Changes: changed files with line counts, per-file diffs, ✨ commit message drafted by `claude -p`, Commit, Commit & push, Open pull request (`gh`)
+- **Plan usage** — 5-hour and weekly Claude plan usage in ☰ Sessions, read from the official status line data (your own status line keeps working)
+- **Automations** — prompts that start a session hourly, daily or weekly (nightly dependency bumps, weekly triage), notifying you like any session
 - **Mac screen control** — view and drive the whole Mac desktop from the phone (noVNC over macOS Screen Sharing), with a paste bar that handles Vietnamese and other non-ASCII text
 - **QR auth** — scan once, JWT cookie lasts 90 days and renews itself while you keep using it
 - **Cloudflare Tunnel** — HTTPS from anywhere with nothing installed on the phone; Tailscale/LAN still supported

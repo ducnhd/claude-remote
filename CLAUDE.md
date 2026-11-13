@@ -81,6 +81,14 @@ Go binary (single process, two listeners when TLS active)
 │                  #   WebRTC (pion, host candidates only), /api/screen/offer|stop|state
 ├── screencap/     # main.swift → claude-remote-screencap: ScreenCaptureKit + VideoToolbox
 │                  #   H.264 (Constrained Baseline, real-time, keyframe ≤2s), geometry/lock events
+├── workspace.go   # Several agent sessions (LiveSession = TerminalManager + state), optional git
+│                  #   worktree per session (~/.claude-remote/worktrees, branch cr/<slug>), agents
+│                  #   (claude + codex/opencode/gemini on PATH + config "agents"), SSE list, /local/hook
+├── hooks.go       # --settings for Claude: hooks + statusLine → `claude-remote hook|statusline`
+│                  #   (CLAUDE_REMOTE_SESSION/CLAUDE_REMOTE_HOOK env); plan usage store
+├── push.go        # Web Push (VAPID keys + subscriptions in the data dir) for waiting/done
+├── gitops.go      # Changes of a session: status, diff, commit (+push), drafted message, gh PR
+├── schedule.go    # Automations: hourly/daily/weekly prompts that start a workspace session
 ├── wol.go         # Wake-on-LAN: magic packet to 255.255.255.255 + every interface's broadcast,
 │                  #   /api/wol, `wake` CLI + MCP tool; only devices listed in config "wake"
 ├── files.go       # File browser API (read-only, allowlist, ~ expansion)
@@ -189,6 +197,8 @@ Go server (mcp.go)
 - **VNC bridge** — `/ws/vnc` only ever dials loopback `:5900`; both it and its upgrader enforce same-origin because the socket is authenticated by cookie alone. The macOS ARD login still happens end to end in noVNC
 - **Clipboard paste instead of typing** — Screen Sharing drops Unicode keysyms, so Vietnamese typed key by key never arrives. `/api/clipboard` (POST, `application/json` only to force a CORS preflight, 64KB cap) runs `pbcopy` and the page sends ⌘V
 - **Stable code signing** — Go signs ad hoc, so every rebuild re-triggers macOS folder / Full Disk Access prompts. `make install` signs with the `claude-remote-signing` identity (override `SIGN_IDENTITY`) when it exists
+- **Workspace state comes from the agent, not from guessing output** — Claude sessions get hooks (SessionStart/UserPromptSubmit/PreToolUse → working, Notification → waiting, Stop → done) through `--settings`, which adds to the user's hooks; other agents report with OSC 7501 or count as working while they print. Sessions live in memory: a restart ends them, their worktrees and branches stay on disk
+- **Status line passthrough** — the `statusLine` set via `--settings` replaces the user's, so `claude-remote statusline` records `rate_limits` and then runs the user's own command from `~/.claude/settings.json` with the same stdin
 - **launchd reload = bootout + wait + bootstrap** — `launchctl load` on a loaded job keeps the old plist and `kickstart` then dies with EX_CONFIG(78); bootout is async, so wait for the label to disappear first
 
 ### Network
@@ -245,6 +255,16 @@ Default: cloudflared quick tunnel. The server spawns `cloudflared tunnel --url h
 | `/api/screen/offer` | POST | JWT + same-origin | `{"sdp","display"}` WebRTC offer → `{"sdp","geometry"}` answer; starts capture (one viewer at a time); 409 `{"locked":true}` when the Mac is locked |
 | `/api/screen/stop` | POST | JWT + same-origin | Stop the video capture |
 | `/api/screen/state` | GET | JWT | `{"locked","desktop","displays","cursor"}` from `claude-remote-screencap state` |
+| `/api/live` | GET | JWT | Workspace sessions + available agents |
+| `/api/live/start` | POST | JWT | `{"dir","agent","name","prompt","worktree"}` → new session (≤8) |
+| `/api/live/stop` | POST | JWT | `{"id","remove","delete_worktree"}` (branch is always kept) |
+| `/api/live/events` | GET | JWT | Server-Sent Events: the session list on every state change |
+| `/ws/term?id=` | WS | JWT | Terminal of that session (default `main`) |
+| `/local/hook` | POST | Localhost | Hook/status-line events from `claude-remote hook|statusline` |
+| `/api/usage` | GET | JWT | Last `rate_limits` (5h / 7d) a Claude status line reported |
+| `/api/push/key`, `/subscribe`, `/unsubscribe`, `/test` | GET/POST | JWT | Web Push; endpoints must be https |
+| `/api/git/status`, `/diff`, `/commit`, `/message`, `/pr` | GET/POST | JWT | Changes of a session (`?id=` / `{"id"}`) |
+| `/api/automations` | GET/POST | JWT | List; POST saves, or `{"action":"run"|"delete","id"}` |
 | `/*` | GET | No | Static files (HTML/JS/CSS) |
 
 ### MCP Tools
@@ -283,7 +303,7 @@ go test ./... -v -count=1       # All tests
 go test -race ./... -v -count=1 # With race detector
 ```
 
-Test files: `auth_test.go`, `wol_test.go`, `config_test.go`, `files_test.go`, `paths_test.go`, `ratelimit_test.go`, `terminal_test.go`, `tunnel_test.go`, `server_test.go`, `mcp_test.go`, `vnc_test.go`, `integration_test.go`, `platform_{unix,windows}_test.go`. Per-OS stand-ins for the claude process (`echoCommand`, `stubClaude`, …) live in `testcmd_{unix,windows}_test.go`; tests whose fakes are shell scripts call `skipWithoutSh`.
+Test files: `auth_test.go`, `wol_test.go`, `workspace_test.go`, `push_test.go`, `gitops_test.go`, `schedule_test.go`, `config_test.go`, `files_test.go`, `paths_test.go`, `ratelimit_test.go`, `terminal_test.go`, `tunnel_test.go`, `server_test.go`, `mcp_test.go`, `vnc_test.go`, `integration_test.go`, `platform_{unix,windows}_test.go`. Per-OS stand-ins for the claude process (`echoCommand`, `stubClaude`, …) live in `testcmd_{unix,windows}_test.go`; tests whose fakes are shell scripts call `skipWithoutSh`.
 
 ## Deployment
 
