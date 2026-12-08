@@ -299,7 +299,9 @@ func (ws *Workspace) unsubscribe(ch chan struct{}) {
 }
 
 // hookEvent applies a Claude Code hook event to its session.
-func (ws *Workspace) hookEvent(id, event, msg string) {
+// notificationType is Claude Code's notification_type; "" comes from older
+// CLIs that did not send it.
+func (ws *Workspace) hookEvent(id, event, notificationType, msg string) {
 	ls := ws.get(id)
 	if ls == nil {
 		return
@@ -307,9 +309,19 @@ func (ws *Workspace) hookEvent(id, event, msg string) {
 	switch event {
 	case "UserPromptSubmit", "PreToolUse", "PostToolUse", "SessionStart":
 		ls.setHook(stateWorking, "")
+	case "PermissionRequest":
+		ls.setHook(stateWaiting, "Permission needed")
 	case "Notification":
-		ls.setHook(stateWaiting, msg)
-	case "Stop":
+		// idle_prompt fires ~60s after Stop and auth_*/quota_* are not
+		// questions: only prompts that block on the user mean "waiting".
+		switch {
+		case notificationType == "", notificationType == "permission_prompt",
+			strings.HasPrefix(notificationType, "elicitation"):
+			ls.setHook(stateWaiting, msg)
+		default:
+			return
+		}
+	case "Stop", "StopFailure":
 		ls.setHook(stateDone, msg)
 	case "SessionEnd":
 		ls.setHook(stateExited, "")
@@ -682,6 +694,7 @@ func (s *Server) handleLocalHook(w http.ResponseWriter, r *http.Request) {
 		Session    string          `json:"session"`
 		Event      string          `json:"hook_event_name"`
 		Message    string          `json:"message"`
+		NotifType  string          `json:"notification_type"`
 		RateLimits json.RawMessage `json:"rate_limits"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 256<<10)).Decode(&ev); err != nil {
@@ -691,7 +704,7 @@ func (s *Server) handleLocalHook(w http.ResponseWriter, r *http.Request) {
 	if ev.Event == "StatusLine" {
 		s.usage.Set(ev.RateLimits)
 	} else {
-		s.work.hookEvent(ev.Session, ev.Event, ev.Message)
+		s.work.hookEvent(ev.Session, ev.Event, ev.NotifType, ev.Message)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

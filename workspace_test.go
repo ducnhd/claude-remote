@@ -96,19 +96,43 @@ func TestHookEventsDriveStateAndNotify(t *testing.T) {
 	if st := ls.State(); st != stateIdle {
 		t.Fatalf("before any hook: %s", st)
 	}
-	ws.hookEvent("s1", "UserPromptSubmit", "")
-	ws.hookEvent("s1", "Notification", "Claude needs your permission")
+	ws.hookEvent("s1", "UserPromptSubmit", "", "")
+	ws.hookEvent("s1", "Notification", "permission_prompt", "Claude needs your permission")
 	if st := ls.State(); st != stateWaiting {
 		t.Fatalf("after Notification: %s", st)
 	}
-	ws.hookEvent("s1", "Stop", "All done")
+	ws.hookEvent("s1", "Stop", "", "All done")
+	// idle_prompt fires ~60s after Stop: it must not turn "done" back into "waiting".
+	ws.hookEvent("s1", "Notification", "idle_prompt", "Claude is waiting for your input")
 	if len(got) != 2 || got[0] != stateWaiting || got[1] != stateDone {
 		t.Fatalf("notifications %v", got)
 	}
 	if ls.info().Message != "All done" {
 		t.Errorf("message %q", ls.info().Message)
 	}
-	ws.hookEvent("nope", "Stop", "") // unknown session: ignored
+	ws.hookEvent("nope", "Stop", "", "") // unknown session: ignored
+}
+
+func TestHookPermissionRequestAndStopFailure(t *testing.T) {
+	ws := NewWorkspace(t.TempDir())
+	defer ws.Close()
+	cmd, args := catCommand()
+	ls := &LiveSession{ID: "s2", Name: "t", tm: NewTerminalManager(cmd, args), usesHook: true, started: true}
+	ws.add(ls)
+	if err := ls.tm.StartInDir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	defer ls.tm.Stop()
+	ws.hookEvent("s2", "PreToolUse", "", "")
+	ws.hookEvent("s2", "PermissionRequest", "", "")
+	if st := ls.State(); st != stateWaiting {
+		t.Fatalf("after PermissionRequest: %s", st)
+	}
+	ws.hookEvent("s2", "UserPromptSubmit", "", "")
+	ws.hookEvent("s2", "StopFailure", "", "API error")
+	if st := ls.State(); st != stateDone {
+		t.Fatalf("after StopFailure: %s", st)
+	}
 }
 
 func TestOSC7501SetsState(t *testing.T) {
@@ -221,7 +245,7 @@ func TestLocalHookAndUsage(t *testing.T) {
 	s, jwt, _ := workspaceServer(t)
 	h := s.localHandler()
 	send := func(body string) int {
-		req := httptest.NewRequest("POST", "/local/hook", strings.NewReader(body))
+		req := httptest.NewRequest("POST", "http://127.0.0.1:8823/local/hook", strings.NewReader(body))
 		req.RemoteAddr = "127.0.0.1:5555"
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)

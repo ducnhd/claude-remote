@@ -24,7 +24,7 @@ import (
 
 // hookEvents are the events that move a session between working, waiting
 // for the user and done.
-var hookEvents = []string{"SessionStart", "UserPromptSubmit", "PreToolUse", "Notification", "Stop", "SessionEnd"}
+var hookEvents = []string{"SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "Notification", "Stop", "StopFailure", "SessionEnd"}
 
 // claudeSettings is the --settings JSON for sessions started here. The
 // inline TUI is forced because the fullscreen one uses the alternate
