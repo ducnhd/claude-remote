@@ -24,9 +24,11 @@ const (
 	pongTimeout = 90 * time.Second
 )
 
-var upgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool { return true },
-}
+// upgrader keeps gorilla's default origin check: a browser always sends
+// Origin on a WebSocket, and it must match the Host it connects to. The
+// cookie is SameSite=Lax, so without this any page on the same site (another
+// port of the Tailscale name, say) could open the pty and type into it.
+var upgrader = websocket.Upgrader{}
 
 type RingBuffer struct {
 	data []byte

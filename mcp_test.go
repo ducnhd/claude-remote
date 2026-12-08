@@ -28,7 +28,7 @@ func setupMCPServerDir(t *testing.T, dir string) *Server {
 
 func mcpPost(t *testing.T, s *Server, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8823/mcp", strings.NewReader(body))
 	req.RemoteAddr = "127.0.0.1:12345"
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -150,7 +150,7 @@ func TestMCPToolCallHandoff(t *testing.T) {
 func TestMCPRejectsNonLocalhost(t *testing.T) {
 	s := setupMCPServer(t)
 	body := `{"jsonrpc":"2.0","id":5,"method":"initialize","params":{}}`
-	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8823/mcp", strings.NewReader(body))
 	req.RemoteAddr = "192.168.1.100:12345"
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -163,7 +163,7 @@ func TestMCPRejectsNonLocalhost(t *testing.T) {
 
 func TestMCPRejectsGET(t *testing.T) {
 	s := setupMCPServer(t)
-	req := httptest.NewRequest(http.MethodGet, "/mcp", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8823/mcp", nil)
 	req.RemoteAddr = "127.0.0.1:12345"
 	w := httptest.NewRecorder()
 	s.localHandler().ServeHTTP(w, req)
@@ -239,7 +239,7 @@ func mustJSON(t *testing.T, v string) string {
 // otherwise anyone with the public URL could mint handoff tokens.
 func TestMCPRejectsTunnelForwardedRequest(t *testing.T) {
 	s := setupMCPServer(t)
-	req := httptest.NewRequest(http.MethodPost, "/mcp",
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8823/mcp",
 		strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`))
 	req.RemoteAddr = "127.0.0.1:12345"
 	req.Header.Set("CF-Connecting-IP", "203.0.113.9")
@@ -253,7 +253,7 @@ func TestMCPRejectsTunnelForwardedRequest(t *testing.T) {
 // /mcp must not be reachable at all on the public mux.
 func TestMCPNotOnPublicMux(t *testing.T) {
 	s := setupMCPServer(t)
-	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{}`))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8823/mcp", strings.NewReader(`{}`))
 	req.RemoteAddr = "127.0.0.1:12345"
 	w := httptest.NewRecorder()
 	s.mux.ServeHTTP(w, req)

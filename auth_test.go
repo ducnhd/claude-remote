@@ -219,3 +219,26 @@ func TestIssueJWTWithoutSecret(t *testing.T) {
 		t.Error("verifying a JWT without a secret must fail")
 	}
 }
+
+func TestRevokeFromAnotherProcessTakesEffect(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "secret.key")
+	server := NewAuth(path)
+	if err := server.GenerateSecret(); err != nil {
+		t.Fatal(err)
+	}
+	jwt, err := server.IssueJWT("phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.VerifyJWT(jwt); err != nil {
+		t.Fatalf("fresh cookie rejected: %v", err)
+	}
+	// `claude-remote revoke` is a separate process with its own Auth.
+	time.Sleep(10 * time.Millisecond) // distinct mtime on coarse filesystems
+	if err := NewAuth(path).GenerateSecret(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.VerifyJWT(jwt); err == nil {
+		t.Fatal("old cookie still accepted after revoke")
+	}
+}

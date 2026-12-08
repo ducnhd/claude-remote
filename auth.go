@@ -29,6 +29,7 @@ const authCookieName = "claude-remote-auth"
 type Auth struct {
 	secret         []byte
 	secretPath     string
+	secretMod      time.Time // mtime of secretPath when secret was read
 	pendingToken   string
 	pendingExpires time.Time
 	jwtExpiry      time.Duration
@@ -58,6 +59,7 @@ func (a *Auth) GenerateSecret() error {
 		return fmt.Errorf("write secret: %w", err)
 	}
 	a.secret = b
+	a.secretMod = modTime(a.secretPath)
 	return nil
 }
 
@@ -72,8 +74,38 @@ func (a *Auth) LoadSecret() error {
 	}
 	a.mu.Lock()
 	a.secret = data
+	a.secretMod = modTime(a.secretPath)
 	a.mu.Unlock()
 	return nil
+}
+
+func modTime(path string) time.Time {
+	if fi, err := os.Stat(path); err == nil {
+		return fi.ModTime()
+	}
+	return time.Time{}
+}
+
+// currentSecret returns the signing secret, re-reading secret.key when it
+// changed on disk: `claude-remote revoke` runs in another process, and the
+// running server must stop accepting old cookies right away, not at the next
+// restart. A missing or too-short file keeps the secret already loaded.
+func (a *Auth) currentSecret() []byte {
+	a.mu.Lock()
+	secret, loadedMod, path := a.secret, a.secretMod, a.secretPath
+	a.mu.Unlock()
+	if path == "" {
+		return secret
+	}
+	if mod := modTime(path); !mod.IsZero() && !mod.Equal(loadedMod) {
+		if data, err := os.ReadFile(path); err == nil && len(data) >= 16 {
+			a.mu.Lock()
+			a.secret, a.secretMod = data, mod
+			a.mu.Unlock()
+			return data
+		}
+	}
+	return secret
 }
 
 // setPendingToken installs a setup token with a fresh expiry.
@@ -158,9 +190,7 @@ func (a *Auth) ValidateHandoffToken(token string) bool {
 }
 
 func (a *Auth) IssueJWT(deviceID string) (string, error) {
-	a.mu.Lock()
-	secret := a.secret
-	a.mu.Unlock()
+	secret := a.currentSecret()
 	if len(secret) == 0 {
 		return "", fmt.Errorf("issue jwt: no secret loaded")
 	}
@@ -179,9 +209,7 @@ func (a *Auth) IssueJWT(deviceID string) (string, error) {
 
 // VerifyJWTRemaining verifies a token and reports how long it stays valid.
 func (a *Auth) VerifyJWTRemaining(tokenStr string) (string, time.Duration, error) {
-	a.mu.Lock()
-	secret := a.secret
-	a.mu.Unlock()
+	secret := a.currentSecret()
 	if len(secret) == 0 {
 		return "", 0, fmt.Errorf("verify jwt: no secret loaded")
 	}
@@ -207,9 +235,7 @@ func (a *Auth) VerifyJWTRemaining(tokenStr string) (string, time.Duration, error
 }
 
 func (a *Auth) VerifyJWT(tokenStr string) (string, error) {
-	a.mu.Lock()
-	secret := a.secret
-	a.mu.Unlock()
+	secret := a.currentSecret()
 	if len(secret) == 0 {
 		return "", fmt.Errorf("verify jwt: no secret loaded")
 	}

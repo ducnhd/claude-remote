@@ -510,7 +510,44 @@ func (s *Server) localHandler() http.Handler {
 	mux.HandleFunc("/local/pair", s.handleLocalPair)
 	mux.HandleFunc("/local/status", s.handleLocalStatus)
 	mux.HandleFunc("/local/hook", s.handleLocalHook)
-	return mux
+	return loopbackGuard(mux)
+}
+
+// loopbackGuard blocks DNS rebinding and cross-site requests on the loopback
+// listener: a web page open on the Mac can make the browser send requests to
+// 127.0.0.1:8823, but it cannot make Host a loopback name once it rebinds its
+// own domain, and a browser always marks a cross-site request with Origin.
+// The CLI, the hook command and Claude Code's MCP client send neither.
+func loopbackGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isLoopbackHost(r.Host) {
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
+		if o := r.Header.Get("Origin"); o != "" {
+			u, err := neturl.Parse(o)
+			if err != nil || !isLoopbackHost(u.Host) {
+				http.Error(w, "forbidden origin", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// isLoopbackHost reports whether a Host header (with or without port) names
+// this machine's loopback interface.
+func isLoopbackHost(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	host = strings.Trim(host, "[]")
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // handleLocalPair mints a pairing URL for the CLI. Localhost only.

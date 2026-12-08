@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -157,6 +158,7 @@ func (tn *TunnelManager) Start() error {
 func (tn *TunnelManager) runOnce(ctx context.Context) error {
 	args := tn.args()
 	cmd := exec.CommandContext(ctx, tn.binName(), args...)
+	cmd.Env = tn.env()
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
@@ -191,9 +193,21 @@ func (tn *TunnelManager) runOnce(ctx context.Context) error {
 
 func (tn *TunnelManager) args() []string {
 	if tn.cfg.Mode == TunnelNamed {
-		return []string{"tunnel", "--no-autoupdate", "run", "--token", tn.cfg.Token}
+		// The token goes in TUNNEL_TOKEN (env()), never in argv: argv shows
+		// up in `ps` and in the "cloudflared started" log line.
+		return []string{"tunnel", "--no-autoupdate", "run"}
 	}
 	return []string{"tunnel", "--no-autoupdate", "--url", tn.localURL}
+}
+
+// env is cloudflared's environment; a named tunnel reads its credential from
+// TUNNEL_TOKEN.
+func (tn *TunnelManager) env() []string {
+	env := os.Environ()
+	if tn.cfg.Mode == TunnelNamed {
+		env = append(env, "TUNNEL_TOKEN="+tn.cfg.Token)
+	}
+	return env
 }
 
 // scan watches cloudflared output for the public URL and error hints.

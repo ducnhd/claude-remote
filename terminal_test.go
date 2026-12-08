@@ -266,3 +266,28 @@ func TestChildEnvWidensPath(t *testing.T) {
 		}
 	}
 }
+
+func TestTermWSRejectsForeignOrigin(t *testing.T) {
+	tm := NewTerminalManager(catCommand())
+	if err := tm.StartInDir(""); err != nil {
+		t.Fatal(err)
+	}
+	defer tm.Stop()
+	server := httptest.NewServer(http.HandlerFunc(tm.WebSocketHandler()))
+	defer server.Close()
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/ws/term"
+
+	hdr := http.Header{"Origin": {"http://evil.example"}}
+	if ws, resp, err := websocket.DefaultDialer.Dial(wsURL, hdr); err == nil {
+		ws.Close()
+		t.Fatal("foreign origin accepted")
+	} else if resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("want 403, got %v %v", resp, err)
+	}
+	hdr = http.Header{"Origin": {server.URL}}
+	ws, _, err := websocket.DefaultDialer.Dial(wsURL, hdr)
+	if err != nil {
+		t.Fatalf("same origin rejected: %v", err)
+	}
+	ws.Close()
+}

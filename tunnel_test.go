@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,8 +15,11 @@ func TestTunnelArgs(t *testing.T) {
 	}
 	named := NewTunnelManager(Tunnel{Mode: TunnelNamed, Token: "secret-token"}, 8822)
 	got = strings.Join(named.args(), " ")
-	if !strings.Contains(got, "run --token secret-token") {
-		t.Errorf("named tunnel args = %q", got)
+	if !strings.HasSuffix(got, " run") || strings.Contains(got, "secret-token") {
+		t.Errorf("named tunnel args = %q (the token must stay out of argv)", got)
+	}
+	if !slices.Contains(named.env(), "TUNNEL_TOKEN=secret-token") {
+		t.Error("named tunnel must pass the token in TUNNEL_TOKEN")
 	}
 }
 

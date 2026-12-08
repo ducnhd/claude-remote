@@ -422,7 +422,7 @@ func TestLocalPairRejectsForwardedRequest(t *testing.T) {
 	}
 	s := NewServer(cfg, auth)
 
-	req := httptest.NewRequest(http.MethodPost, "/local/pair", nil)
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8823/local/pair", nil)
 	req.RemoteAddr = "127.0.0.1:9999"
 	req.Header.Set("CF-Connecting-IP", "203.0.113.9")
 	w := httptest.NewRecorder()
@@ -432,7 +432,7 @@ func TestLocalPairRejectsForwardedRequest(t *testing.T) {
 	}
 
 	// A genuine local call works.
-	req2 := httptest.NewRequest(http.MethodPost, "/local/pair", nil)
+	req2 := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8823/local/pair", nil)
 	req2.RemoteAddr = "127.0.0.1:9999"
 	w2 := httptest.NewRecorder()
 	s.localHandler().ServeHTTP(w2, req2)
@@ -443,5 +443,33 @@ func TestLocalPairRejectsForwardedRequest(t *testing.T) {
 	json.Unmarshal(w2.Body.Bytes(), &out)
 	if !strings.Contains(out["url"], "/auth/scan?token=") {
 		t.Errorf("pair response missing pairing URL: %s", w2.Body.String())
+	}
+}
+
+func TestLoopbackGuard(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})
+	h := loopbackGuard(ok)
+	cases := []struct {
+		host, origin string
+		want         int
+	}{
+		{"127.0.0.1:8823", "", 200},
+		{"localhost:8823", "", 200},
+		{"[::1]:8823", "", 200},
+		{"evil.example:8823", "", 403},                 // DNS rebinding
+		{"127.0.0.1:8823", "http://evil.example", 403}, // cross-site POST
+		{"127.0.0.1:8823", "http://localhost:8823", 200},
+	}
+	for _, c := range cases {
+		req := httptest.NewRequest("POST", "http://x/local/pair", nil)
+		req.Host = c.host
+		if c.origin != "" {
+			req.Header.Set("Origin", c.origin)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != c.want {
+			t.Errorf("host %q origin %q: got %d want %d", c.host, c.origin, rec.Code, c.want)
+		}
 	}
 }

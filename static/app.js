@@ -24,10 +24,11 @@
     { name: 'Documents', icon: '📂' }
   ];
 
+  // Escapes quotes too: callers put the result inside attribute values
+  // (data-path="..."), where a file name with a quote could add handlers.
+  const HTML_ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    return String(text ?? '').replace(/[&<>"']/g, (c) => HTML_ESC[c]);
   }
 
   function sendRaw(data) {
