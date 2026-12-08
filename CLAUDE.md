@@ -342,4 +342,4 @@ claude mcp add --transport http -s user claude-remote http://127.0.0.1:8823/mcp
 
 Windows: `powershell -ExecutionPolicy Bypass -File scripts\install.ps1` does the same (build, copy to `~\bin`, `claude-remote install`). `winget install --id Cloudflare.cloudflared` for the tunnel; the screen page needs a VNC server on `127.0.0.1:5900`.
 
-Tailscale (`"tunnel": {"mode":"off"}`) still needs `sudo tailscale cert <hostname>.ts.net` and the cert/key copied into `~/.claude-remote/` (chown to your user).
+Tailscale (`"tunnel": {"mode":"off"}`) needs HTTPS enabled in the admin DNS page, then `tailscale cert <hostname>.ts.net` and the cert/key copied into `~/.claude-remote/`. The App Store app's CLI is sandboxed: run it without sudo and copy from `~/Library/Containers/io.tailscale.ipn.macos/Data/`

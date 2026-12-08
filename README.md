@@ -243,9 +243,9 @@ Only needed if you turn the Cloudflare tunnel off. Tailscale creates a private V
 
 Sign in with the same account on both devices.
 
-### 2. Enable MagicDNS
+### 2. Enable MagicDNS and HTTPS
 
-Go to [Tailscale admin console](https://login.tailscale.com/admin/dns) → enable MagicDNS. This gives your Mac a stable hostname like `macbook-pro.tail1234.ts.net`.
+Go to [Tailscale admin console → DNS](https://login.tailscale.com/admin/dns): enable MagicDNS (a stable hostname like `macbook-pro.tail1234.ts.net`), then **HTTPS Certificates → Enable HTTPS**. A new tailnet has HTTPS off, and `tailscale cert` then fails with "your Tailscale account does not support getting TLS certs".
 
 ### 3. Generate HTTPS Certificate
 
@@ -253,15 +253,17 @@ Go to [Tailscale admin console](https://login.tailscale.com/admin/dns) → enabl
 # Get your Mac's Tailscale hostname
 tailscale status
 
-# Generate TLS cert (requires sudo)
-sudo tailscale cert <your-hostname>.ts.net
+# App Store / standalone Tailscale app: no sudo. The CLI is sandboxed and
+# writes into its container, whatever the current directory is.
+tailscale cert <your-hostname>.ts.net
+cp ~/Library/Containers/io.tailscale.ipn.macos/Data/<your-hostname>.ts.net.{crt,key} ~/.claude-remote/
+chmod 600 ~/.claude-remote/<your-hostname>.ts.net.key
 
-# Copy to config dir:
-mkdir -p ~/.claude-remote
-sudo cp ~/Desktop/<your-hostname>.ts.net.crt ~/.claude-remote/
-sudo cp ~/Desktop/<your-hostname>.ts.net.key ~/.claude-remote/
-sudo chown $(whoami) ~/.claude-remote/*.key ~/.claude-remote/*.crt
+# Homebrew tailscaled (not sandboxed): writes to the current directory
+cd ~/.claude-remote && sudo tailscale cert <your-hostname>.ts.net && sudo chown $(whoami) <your-hostname>.ts.net.*
 ```
+
+Certificates last 90 days; `claude-remote doctor` warns before they expire. Run the same commands to renew.
 
 ### 4. Verify Connection
 

@@ -51,7 +51,7 @@ claude mcp add --transport http -s user claude-remote http://127.0.0.1:8823/mcp
 |------|-------|
 | `quick` (default) | random `*.trycloudflare.com`; changes on every cloudflared restart → re-run `qr` |
 | `named` | `hostname` + `token`; stable URL |
-| `off` | binds `0.0.0.0:8822`, needs TLS certs (`sudo tailscale cert <host>.ts.net`, copy `.crt`/`.key` to `~/.claude-remote/`, chown) |
+| `off` | binds `0.0.0.0:8822`, needs TLS certs: enable HTTPS in the Tailscale admin DNS page, then `tailscale cert <host>.ts.net` (App Store app: no sudo, files land in `~/Library/Containers/io.tailscale.ipn.macos/Data/`) and copy `.crt`/`.key` to `~/.claude-remote/` |
 
 ## Verify
 
