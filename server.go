@@ -45,6 +45,7 @@ type Server struct {
 func NewServer(cfg *Config, auth *Auth) *Server {
 	// Claude refuses to start if an --add-dir target is missing.
 	os.MkdirAll(uploadsDir(cfg), 0o700)
+	pruneUploads(uploadsDir(cfg), uploadMaxAge)
 	s := &Server{
 		config: cfg,
 		auth:   auth,
@@ -253,9 +254,9 @@ func (s *Server) setAuthCookie(w http.ResponseWriter, r *http.Request, jwt strin
 }
 
 func (s *Server) handleClaudeStart(w http.ResponseWriter, r *http.Request) {
-	log.Printf("handleClaudeStart called: method=%s", r.Method)
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+	// JSON only: a text/plain form post is a CORS "simple request" a
+	// same-site page could send, and starting stops the running session.
+	if !jsonPost(w, r) {
 		return
 	}
 	var req struct {
@@ -586,10 +587,13 @@ func (s *Server) handleLocalStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state, url, lastErr := s.tunnel.Status()
+	s.terminal.mu.Lock()
+	dir := s.terminal.dir
+	s.terminal.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"version":      version,
 		"running":      s.terminal.Running(),
-		"dir":          s.terminal.dir,
+		"dir":          dir,
 		"tunnel_mode":  s.config.Tunnel.Mode,
 		"tunnel_state": state,
 		"tunnel_url":   url,

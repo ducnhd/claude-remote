@@ -373,20 +373,20 @@ func (tm *TerminalManager) WebSocketHandler() func(http.ResponseWriter, *http.Re
 			c.write(websocket.TextMessage, []byte("Waiting for Claude to start...\r\n"))
 		}
 
-		// Register and replay the backlog atomically with respect to
-		// publish(), so no output is duplicated or dropped.
+		// Replay the backlog and register under outMu, which publish()
+		// holds while it appends and broadcasts: the backlog reaches this
+		// client before any newer output, and nothing is sent twice.
 		tm.outMu.Lock()
-		tm.mu.Lock()
-		tm.clients[c] = true
-		tm.mu.Unlock()
-		backlog := tm.buffer.Bytes()
-		tm.outMu.Unlock()
-
-		if len(backlog) > 0 {
+		if backlog := tm.buffer.Bytes(); len(backlog) > 0 {
 			if err := c.write(websocket.BinaryMessage, backlog); err != nil {
+				tm.outMu.Unlock()
 				return
 			}
 		}
+		tm.mu.Lock()
+		tm.clients[c] = true
+		tm.mu.Unlock()
+		tm.outMu.Unlock()
 
 		for {
 			msgType, msg, err := conn.ReadMessage()

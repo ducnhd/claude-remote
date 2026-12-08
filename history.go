@@ -229,7 +229,7 @@ func (s *Server) resolveProjectDir(raw string) (string, int, string) {
 	if info, statErr := os.Stat(resolved); statErr != nil || !info.IsDir() {
 		return "", http.StatusBadRequest, "not a directory"
 	}
-	if !withinAllowed(resolved, s.config.AllowedDirs) {
+	if !withinAllowed(resolved, s.config.AllowedDirs) || blockedIn(resolved) != "" {
 		return "", http.StatusForbidden, "directory not allowed"
 	}
 	return resolved, 0, ""

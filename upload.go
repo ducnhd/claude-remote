@@ -26,6 +26,28 @@ func uploadsDir(cfg *Config) string {
 	return filepath.Join(cfg.DataDir, "uploads")
 }
 
+// uploadMaxAge is how long phone photos are kept: long enough for Claude to
+// look at them again in a resumed session, short enough not to pile up.
+const uploadMaxAge = 30 * 24 * time.Hour
+
+// pruneUploads deletes uploaded files older than maxAge. Only plain files
+// directly in dir are touched.
+func pruneUploads(dir string, maxAge time.Duration) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().Add(-maxAge)
+	for _, e := range entries {
+		if !e.Type().IsRegular() {
+			continue
+		}
+		if info, err := e.Info(); err == nil && info.ModTime().Before(cutoff) {
+			os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
+}
+
 // sipsPath converts HEIC (the iPhone default), which Claude cannot read.
 var sipsPath = "/usr/bin/sips"
 

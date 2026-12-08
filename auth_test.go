@@ -2,8 +2,8 @@ package main
 
 import (
 	"os"
-	"runtime"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -240,5 +240,17 @@ func TestRevokeFromAnotherProcessTakesEffect(t *testing.T) {
 	}
 	if _, err := server.VerifyJWT(jwt); err == nil {
 		t.Fatal("old cookie still accepted after revoke")
+	}
+}
+
+func TestStaleSetupTokenFromDiskExpired(t *testing.T) {
+	a := NewAuth(filepath.Join(t.TempDir(), "secret.key"))
+	a.setPendingTokenFrom("old", time.Now().Add(-2*setupTokenTTL))
+	if a.ValidateToken("old") {
+		t.Fatal("a token minted long ago must not come back to life at start-up")
+	}
+	a.setPendingTokenFrom("recent", time.Now().Add(-time.Minute))
+	if !a.ValidateToken("recent") {
+		t.Fatal("a recent token must still work")
 	}
 }

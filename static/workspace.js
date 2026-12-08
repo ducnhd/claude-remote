@@ -298,7 +298,14 @@
   async function commit(push) {
     const message = $('commit-msg').value.trim();
     if (!message) { result('Write a commit message, or tap ✨ Draft.', false); return; }
-    const r = await api('/api/git/commit', { id: changesId, message, push });
+    let r;
+    try {
+      r = await api('/api/git/commit', { id: changesId, message, push });
+    } catch (e) {
+      // The server refuses to push to the default branch unasked.
+      if (!push || !/default branch/.test(e.message) || !confirm(e.message + '\n\nCommit and push there anyway?')) throw e;
+      r = await api('/api/git/commit', { id: changesId, message, push, allow_default: true });
+    }
     $('commit-msg').value = '';
     let html = 'Committed ' + esc(r.commit);
     if (push) html += r.pushed ? ' and pushed.' : ' — push failed: ' + esc(r.push_error || '');

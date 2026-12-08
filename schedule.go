@@ -133,7 +133,9 @@ func (sch *Scheduler) runDue(now time.Time) {
 	}
 }
 
-func (sch *Scheduler) fire(sc *Schedule, now time.Time) {
+// fire starts the automation and records the outcome; it returns the start
+// error so callers need not read sc.LastErr outside sch.mu.
+func (sch *Scheduler) fire(sc *Schedule, now time.Time) error {
 	sch.mu.Lock()
 	copy := *sc
 	sch.mu.Unlock()
@@ -146,6 +148,7 @@ func (sch *Scheduler) fire(sc *Schedule, now time.Time) {
 		log.Printf("automation %q: %v", sc.Name, err)
 	}
 	sch.mu.Unlock()
+	return err
 }
 
 func (sch *Scheduler) save() {
@@ -221,16 +224,9 @@ func (sch *Scheduler) RunNow(id string) error {
 	if sc == nil {
 		return errors.New("no such automation")
 	}
-	sch.fire(sc, time.Now())
+	err := sch.fire(sc, time.Now())
 	sch.save()
-	return sc.errOrNil()
-}
-
-func (sc *Schedule) errOrNil() error {
-	if sc.LastErr != "" {
-		return errors.New(sc.LastErr)
-	}
-	return nil
+	return err
 }
 
 // startScheduled is the scheduler's start: a workspace session with the

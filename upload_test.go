@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func pngBytes(t *testing.T) []byte {
@@ -113,5 +114,25 @@ func TestUploadConvertsHEIC(t *testing.T) {
 	}
 	if matches, _ := filepath.Glob(filepath.Join(uploadsDir(s.config), "*.heic")); len(matches) != 0 {
 		t.Errorf("original HEIC left behind: %v", matches)
+	}
+}
+
+func TestPruneUploads(t *testing.T) {
+	dir := t.TempDir()
+	old, fresh := filepath.Join(dir, "old.jpg"), filepath.Join(dir, "new.jpg")
+	os.WriteFile(old, []byte("x"), 0o600)
+	os.WriteFile(fresh, []byte("x"), 0o600)
+	os.Mkdir(filepath.Join(dir, "sub"), 0o700)
+	past := time.Now().Add(-40 * 24 * time.Hour)
+	os.Chtimes(old, past, past)
+	pruneUploads(dir, uploadMaxAge)
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Error("old upload kept")
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Error("fresh upload removed")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "sub")); err != nil {
+		t.Error("directory touched")
 	}
 }

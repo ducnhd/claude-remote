@@ -199,6 +199,12 @@ Go server (mcp.go)
 - **Stable code signing** — Go signs ad hoc, so every rebuild re-triggers macOS folder / Full Disk Access prompts. `make install` signs with the `claude-remote-signing` identity (override `SIGN_IDENTITY`) when it exists
 - **Workspace state comes from the agent, not from guessing output** — Claude sessions get hooks (SessionStart/UserPromptSubmit/PreToolUse → working; PermissionRequest, and Notification of type permission_prompt/elicitation_* → waiting; Stop/StopFailure → done; `idle_prompt` is ignored because it fires ~60s after Stop) through `--settings`, which adds to the user's hooks; other agents report with OSC 7501 or count as working while they print. Sessions live in memory: a restart ends them, their worktrees and branches stay on disk
 - **Status line passthrough** — the `statusLine` set via `--settings` replaces the user's, so `claude-remote statusline` records `rate_limits` and then runs the user's own command from `~/.claude/settings.json` with the same stdin
+- **Prompt after `--`** — `claudeArgs` ends with the variadic `--add-dir <dirs...>`, which swallowed a first prompt as a directory; `agentArgs` puts Claude's prompt after `--` and refuses a leading `-` for other agents
+- **Stop kills the process group** — `pty.Start` uses Setsid, so `Kill` signals `-pid`; children that ignore SIGHUP (nohup, dev servers) no longer outlive a session or its deleted worktree
+- **Credential blocklist** — `blockedIn` matches whole path components case-insensitively (macOS volumes are), multi-component entries like `.config/gh` as consecutive components, plus key files (`*.pem`, `*.key`, `id_*`); also applied to `/api/sessions` dirs
+- **Git status uses `-z` + `gitRaw`** — `gitOut` trims, which ate the leading space of `" M path"`; `-z` keeps non-ASCII names unquoted so diffs of them work
+- **Push guards** — Web Push endpoints must be FCM / Mozilla / Apple / WNS hosts (no SSRF); commit+push to the remote's default branch needs `allow_default` (the phone confirms first), and a PR from it is refused
+- **Housekeeping** — uploads older than 30 days are pruned at start; a `.pending-token` expires 30 min after `setup` wrote it, not after the server read it
 - **launchd reload = bootout + wait + bootstrap** — `launchctl load` on a loaded job keeps the old plist and `kickstart` then dies with EX_CONFIG(78); bootout is async, so wait for the label to disappear first
 
 ### Network

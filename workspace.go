@@ -360,6 +360,17 @@ func gitOut(dir string, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+// gitRaw is gitOut without trimming, for output whose whitespace matters.
+func gitRaw(dir string, args ...string) (string, error) {
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = childEnv()
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+	}
+	return string(out), nil
+}
+
 // createWorktree makes a fresh branch cr/<slug> from HEAD in a worktree
 // under the data dir, outside the repository so it never shows up in the
 // repo's own status.
@@ -447,6 +458,26 @@ func (s *Server) agentByName(name string) (AgentDef, bool) {
 	return AgentDef{}, false
 }
 
+// agentArgs appends the first prompt. For Claude it goes after "--": the
+// variadic --add-dir in claudeArgs would otherwise swallow it as a directory,
+// and a prompt starting with "-" would be parsed as a flag. Other agents'
+// parsers are not known well enough to rely on "--", so a leading "-" is
+// refused for them.
+func agentArgs(agent AgentDef, prompt string) ([]string, error) {
+	args := append([]string{}, agent.Args...)
+	p := strings.TrimSpace(prompt)
+	if p == "" {
+		return args, nil
+	}
+	if agent.Name == "claude" {
+		return append(args, "--", p), nil
+	}
+	if strings.HasPrefix(p, "-") {
+		return nil, errors.New("the prompt cannot start with '-'")
+	}
+	return append(args, p), nil
+}
+
 // hookEnv tells the agent's hooks where to report and as which session.
 func (s *Server) hookEnv(id string) []string {
 	return []string{
@@ -480,6 +511,10 @@ func (s *Server) startLive(req liveStartRequest) (*LiveSession, int, error) {
 	if status != 0 {
 		return nil, status, errors.New(msg)
 	}
+	args, err := agentArgs(agent, req.Prompt)
+	if err != nil {
+		return nil, http.StatusBadRequest, err
+	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
 		name = strings.TrimSpace(req.Prompt)
@@ -499,10 +534,6 @@ func (s *Server) startLive(req liveStartRequest) (*LiveSession, int, error) {
 		ls.Dir, ls.Branch, ls.Repo, ls.Worktree = path, branch, root, path
 	} else if b, err := gitOut(dir, "branch", "--show-current"); err == nil {
 		ls.Branch = b
-	}
-	args := append([]string{}, agent.Args...)
-	if p := strings.TrimSpace(req.Prompt); p != "" {
-		args = append(args, p)
 	}
 	ls.tm = NewTerminalManager(agent.Cmd, args)
 	ls.tm.extraEnv = s.hookEnv(ls.ID)

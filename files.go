@@ -12,10 +12,21 @@ import (
 // maxReadSize caps the file-read endpoint response.
 const maxReadSize = 1 << 20
 
+// blockedPaths are credential stores the phone must never read, matched as
+// whole path components ("a/b" entries as consecutive components).
 var blockedPaths = []string{
 	".ssh", ".env", ".claude-remote", ".gnupg", ".aws",
-	".config/gcloud", ".docker", ".kube",
+	".config/gcloud", ".config/gh", ".docker", ".kube",
+	".netrc", ".npmrc", ".pypirc", ".git-credentials", ".password-store",
+	".zsh_history", ".bash_history", ".python_history", ".node_repl_history",
+	"Library/Keychains", "Library/Cookies",
 }
+
+// blockedSuffixes are private-key and keystore files, wherever they live.
+var blockedSuffixes = []string{".pem", ".key", ".p12", ".pfx", ".keychain-db"}
+
+// blockedPrefixes are default SSH key names (id_rsa, id_ed25519, ...).
+var blockedPrefixes = []string{"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
 
 type FileBrowser struct {
 	allowedDirs []string
@@ -56,10 +67,8 @@ func (fb *FileBrowser) ValidatePath(path string) (string, error) {
 	if !filepath.IsAbs(resolved) {
 		return "", fmt.Errorf("path must be absolute")
 	}
-	for _, blocked := range blockedPaths {
-		if containsComponent(resolved, blocked) {
-			return "", fmt.Errorf("access to %s is blocked", blocked)
-		}
+	if blocked := blockedIn(resolved); blocked != "" {
+		return "", fmt.Errorf("access to %s is blocked", blocked)
 	}
 	if !withinAllowed(resolved, fb.allowedDirs) {
 		return "", fmt.Errorf("path outside allowed directories")
@@ -78,30 +87,62 @@ func hasDotDot(path string) bool {
 	return false
 }
 
-func containsComponent(path, component string) bool {
-	parts := strings.Split(path, string(filepath.Separator))
-	for _, part := range parts {
-		if fold(part) == fold(component) {
-			return true
+// blockedIn returns the blocklist entry that path falls under, or "".
+// Case-insensitive everywhere: macOS volumes are, so ~/.SSH is ~/.ssh.
+func blockedIn(path string) string {
+	parts := strings.Split(filepath.ToSlash(path), "/")
+	for i := range parts {
+		if b := blockedName(parts[i]); b != "" {
+			return b
 		}
-		if component == ".env" && strings.HasPrefix(part, ".env") {
-			return true
+		for _, blocked := range blockedPaths {
+			sub := strings.Split(blocked, "/")
+			if len(sub) < 2 || i+len(sub) > len(parts) {
+				continue
+			}
+			match := true
+			for j := range sub {
+				if !strings.EqualFold(parts[i+j], sub[j]) {
+					match = false
+					break
+				}
+			}
+			if match {
+				return blocked
+			}
 		}
 	}
-	return false
+	return ""
 }
 
-func isBlockedEntry(name string) bool {
+// blockedName checks a single file or directory name.
+func blockedName(name string) string {
+	if name == "" {
+		return ""
+	}
+	n := strings.ToLower(name)
 	for _, blocked := range blockedPaths {
-		if name == blocked {
-			return true
-		}
-		if blocked == ".env" && strings.HasPrefix(name, ".env") {
-			return true
+		if !strings.Contains(blocked, "/") && n == strings.ToLower(blocked) {
+			return blocked
 		}
 	}
-	return false
+	if strings.HasPrefix(n, strings.ToLower(".env")) {
+		return ".env"
+	}
+	for _, suf := range blockedSuffixes {
+		if strings.HasSuffix(n, strings.ToLower(suf)) {
+			return "*" + suf
+		}
+	}
+	for _, pre := range blockedPrefixes {
+		if strings.HasPrefix(n, strings.ToLower(pre)) {
+			return pre
+		}
+	}
+	return ""
 }
+
+func isBlockedEntry(name string) bool { return blockedName(name) != "" }
 
 func (fb *FileBrowser) ListDir(path string) ([]FileEntry, error) {
 	resolved, err := fb.ValidatePath(path)

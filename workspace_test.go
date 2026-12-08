@@ -295,3 +295,21 @@ func TestLiveEventsStream(t *testing.T) {
 		t.Fatalf("first event %q %v", line, err)
 	}
 }
+
+func TestAgentArgsPrompt(t *testing.T) {
+	claude := AgentDef{Name: "claude", Args: []string{"--add-dir", "/up"}}
+	got, err := agentArgs(claude, " --dangerously-skip-permissions fix it ")
+	if err != nil || strings.Join(got, "|") != "--add-dir|/up|--|--dangerously-skip-permissions fix it" {
+		t.Fatalf("claude args %q %v", got, err)
+	}
+	if got, _ := agentArgs(claude, ""); len(got) != 2 {
+		t.Errorf("no prompt: %q", got)
+	}
+	codex := AgentDef{Name: "codex"}
+	if _, err := agentArgs(codex, "-x"); err == nil {
+		t.Error("codex prompt starting with - must be refused")
+	}
+	if got, _ := agentArgs(codex, "fix it"); strings.Join(got, "|") != "fix it" {
+		t.Errorf("codex args %q", got)
+	}
+}

@@ -45,6 +45,20 @@ func (ls *LiveSession) dir() string {
 	return ls.Dir
 }
 
+// onDefaultBranch returns the branch name when dir is checked out on the
+// remote's default branch (origin/HEAD), else "". Unknown means "".
+func onDefaultBranch(dir string) string {
+	cur, err := gitOut(dir, "branch", "--show-current")
+	if err != nil || cur == "" {
+		return ""
+	}
+	def, err := gitOut(dir, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+	if err != nil || strings.TrimPrefix(def, "origin/") != cur {
+		return ""
+	}
+	return cur
+}
+
 // validGitPath keeps diff requests to plain repository-relative paths.
 func validGitPath(p string) bool {
 	if p == "" || strings.HasPrefix(p, "/") || strings.HasPrefix(p, "-") || strings.Contains(p, "\\") {
@@ -83,34 +97,44 @@ func (s *Server) handleGitStatus(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	porcelain, err := gitOut(dir, "status", "--porcelain=v1", "-uall")
+	// -z: paths come raw (no C-quoting of non-ASCII names) and NUL-separated;
+	// gitRaw keeps the leading space of " M path" that gitOut would trim.
+	porcelain, err := gitRaw(dir, "status", "--porcelain=v1", "-z", "-uall")
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	files := []gitFile{}
 	index := map[string]int{}
-	for _, line := range strings.Split(porcelain, "\n") {
-		if len(line) < 4 {
+	recs := strings.Split(porcelain, "\x00")
+	for i := 0; i < len(recs); i++ {
+		rec := recs[i]
+		if len(rec) < 4 {
 			continue
 		}
-		path := line[3:]
-		if i := strings.Index(path, " -> "); i >= 0 { // rename: show the new name
-			path = path[i+4:]
+		st, path := rec[:2], rec[3:]
+		if st[0] == 'R' || st[0] == 'C' { // rename/copy: the old name follows
+			i++
 		}
-		index[strings.Trim(path, `"`)] = len(files)
-		files = append(files, gitFile{Path: strings.Trim(path, `"`), Status: line[:2]})
+		index[path] = len(files)
+		files = append(files, gitFile{Path: path, Status: st})
 	}
 	// Line counts against HEAD, staged and unstaged together.
-	if numstat, err := gitOut(dir, "diff", "HEAD", "--numstat"); err == nil {
-		for _, line := range strings.Split(numstat, "\n") {
-			f := strings.SplitN(line, "\t", 3)
+	if numstat, err := gitRaw(dir, "diff", "HEAD", "--numstat", "-z"); err == nil {
+		recs := strings.Split(numstat, "\x00")
+		for i := 0; i < len(recs); i++ {
+			f := strings.SplitN(recs[i], "\t", 3)
 			if len(f) != 3 {
 				continue
 			}
-			if i, ok := index[f[2]]; ok {
-				files[i].Added, _ = strconv.Atoi(f[0])
-				files[i].Deleted, _ = strconv.Atoi(f[1])
+			path := f[2]
+			if path == "" && i+2 < len(recs) { // rename: "\0old\0new"
+				path = recs[i+2]
+				i += 2
+			}
+			if j, ok := index[path]; ok {
+				files[j].Added, _ = strconv.Atoi(f[0])
+				files[j].Deleted, _ = strconv.Atoi(f[1])
 			}
 		}
 	}
@@ -162,6 +186,9 @@ func (s *Server) handleGitCommit(w http.ResponseWriter, r *http.Request) {
 		ID      string `json:"id"`
 		Message string `json:"message"`
 		Push    bool   `json:"push"`
+		// AllowDefault confirms a push straight to the default branch; the
+		// phone asks first, since one mistaken tap would land on main.
+		AllowDefault bool `json:"allow_default"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil || strings.TrimSpace(req.Message) == "" {
 		writeJSONError(w, http.StatusBadRequest, "a commit message is required")
@@ -172,6 +199,12 @@ func (s *Server) handleGitCommit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dir := ls.dir()
+	if req.Push && !req.AllowDefault {
+		if b := onDefaultBranch(dir); b != "" {
+			writeJSONError(w, http.StatusConflict, "this is the default branch ("+b+"): nothing was committed")
+			return
+		}
+	}
 	if _, err := gitOut(dir, "add", "-A"); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -263,6 +296,10 @@ func (s *Server) handleGitPR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dir := ls.dir()
+	if b := onDefaultBranch(dir); b != "" {
+		writeJSONError(w, http.StatusConflict, "a pull request needs its own branch, this is the default branch ("+b+"): start the session with a worktree")
+		return
+	}
 	if _, err := gitOut(dir, "push", "-u", "origin", "HEAD"); err != nil {
 		writeJSONError(w, http.StatusBadGateway, err.Error())
 		return

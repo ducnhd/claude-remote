@@ -76,3 +76,14 @@ func TestBindHost(t *testing.T) {
 		t.Errorf("BindHost without tunnel = %q, want 0.0.0.0", got)
 	}
 }
+
+func TestTunnelScanIgnoresAPIErrors(t *testing.T) {
+	tn := NewTunnelManager(Tunnel{Mode: TunnelQuick}, 8822)
+	out := `2026-08-18T05:00:00Z ERR Error unmarshaling QuickTunnel response: error="failed to unmarshal" url=https://api.trycloudflare.com/tunnel
+2026-08-18T05:00:01Z INF failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": dial tcp: i/o timeout
+`
+	tn.scan(strings.NewReader(out))
+	if _, url, _ := tn.Status(); url != "" {
+		t.Fatalf("API host taken as the tunnel URL: %q", url)
+	}
+}

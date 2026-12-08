@@ -183,7 +183,8 @@ func cmdServe() {
 	tokenPath := filepath.Join(cfg.DataDir, ".pending-token")
 	if data, err := os.ReadFile(tokenPath); err == nil {
 		if token := strings.TrimSpace(string(data)); token != "" {
-			auth.setPendingToken(token)
+			// The file's mtime is when `setup` minted it.
+			auth.setPendingTokenFrom(token, modTime(tokenPath))
 		}
 		os.Remove(tokenPath)
 	}

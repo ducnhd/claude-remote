@@ -110,10 +110,16 @@ func (a *Auth) currentSecret() []byte {
 
 // setPendingToken installs a setup token with a fresh expiry.
 func (a *Auth) setPendingToken(token string) {
+	a.setPendingTokenFrom(token, time.Now())
+}
+
+// setPendingTokenFrom installs a setup token minted at created, so a token
+// left on disk by an old `setup` does not get a new lifetime at start-up.
+func (a *Auth) setPendingTokenFrom(token string, created time.Time) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.pendingToken = token
-	a.pendingExpires = time.Now().Add(setupTokenTTL)
+	a.pendingExpires = created.Add(setupTokenTTL)
 }
 
 func (a *Auth) GenerateToken() string {

@@ -19,8 +19,10 @@ func TestPushSubscribeValidates(t *testing.T) {
 	s, jwt := videoTestServer(t)
 	for body, want := range map[string]int{
 		validSub: 200,
-		`{"endpoint":"http://169.254.169.254/x","keys":{"p256dh":"a","auth":"b"}}`: 400,
-		`{"endpoint":"https://push.example/x"}`:                                    400,
+		`{"endpoint":"http://169.254.169.254/x","keys":{"p256dh":"a","auth":"b"}}`:             400,
+		`{"endpoint":"https://push.example/x"}`:                                                400,
+		`{"endpoint":"https://192.168.1.10/x","keys":{"p256dh":"a","auth":"b"}}`:               400,
+		`{"endpoint":"https://evilpush.apple.com.example/x","keys":{"p256dh":"a","auth":"b"}}`: 400,
 	} {
 		if w := postJSON(s, jwt, "/api/push/subscribe", json.RawMessage(body)); w.Code != want {
 			t.Errorf("%s: want %d, got %d", body, want, w.Code)

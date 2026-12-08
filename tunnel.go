@@ -216,7 +216,10 @@ func (tn *TunnelManager) scan(r io.Reader) {
 	sc.Buffer(make([]byte, 0, 64*1024), 512*1024)
 	for sc.Scan() {
 		line := sc.Text()
-		if m := quickURLPattern.FindString(line); m != "" {
+		// Error lines quote Cloudflare's API (https://api.trycloudflare.com/
+		// tunnel); only the banner line carries the tunnel's own URL.
+		if m := quickURLPattern.FindString(line); m != "" && m != "https://api.trycloudflare.com" &&
+			!strings.Contains(line, "ERR ") {
 			tn.setURL(m)
 			continue
 		}

@@ -182,6 +182,7 @@ func TestClaudeStartRejectsSiblingPrefixDir(t *testing.T) {
 	}
 	body, _ := json.Marshal(map[string]interface{}{"dir": sibling})
 	req := httptest.NewRequest(http.MethodPost, "/api/claude/start", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(&http.Cookie{Name: "claude-remote-auth", Value: jwt})
 	w := httptest.NewRecorder()
 	s.mux.ServeHTTP(w, req)
@@ -211,6 +212,7 @@ func TestClaudeStartErrorBodyIsJSON(t *testing.T) {
 	}
 	body, _ := json.Marshal(map[string]interface{}{"dir": `/no/such"dir`})
 	req := httptest.NewRequest(http.MethodPost, "/api/claude/start", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(&http.Cookie{Name: "claude-remote-auth", Value: jwt})
 	w := httptest.NewRecorder()
 	s.mux.ServeHTTP(w, req)

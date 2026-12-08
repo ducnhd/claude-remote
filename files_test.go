@@ -122,3 +122,22 @@ func TestHandleReadFile(t *testing.T) {
 		t.Errorf("want 'hello world', got %q", resp.Content)
 	}
 }
+
+func TestBlockedCredentialFiles(t *testing.T) {
+	blocked := []string{
+		"/Users/u/.netrc", "/Users/u/.config/gh/hosts.yml", "/Users/u/.config/gcloud/creds.json",
+		"/Users/u/.zsh_history", "/Users/u/proj/server.pem", "/Users/u/keys/id_ed25519",
+		"/Users/u/Library/Keychains/login.keychain-db", "/Users/u/proj/.env.local", "/Users/u/.SSH/config",
+	}
+	for _, p := range blocked {
+		if blockedIn(p) == "" {
+			t.Errorf("%s should be blocked", p)
+		}
+	}
+	allowed := []string{"/Users/u/.config/nvim/init.lua", "/Users/u/proj/main.go", "/Users/u/proj/.github/ci.yml", "/Users/u/gh/notes.md"}
+	for _, p := range allowed {
+		if b := blockedIn(p); b != "" {
+			t.Errorf("%s blocked by %s", p, b)
+		}
+	}
+}

@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"os/exec"
+	"syscall"
 
 	"github.com/creack/pty"
 )
@@ -35,4 +36,14 @@ func (p *unixPTY) Resize(rows, cols uint16) error {
 
 func (p *unixPTY) Wait() error { return p.cmd.Wait() }
 
-func (p *unixPTY) Kill() error { return p.cmd.Process.Kill() }
+// Kill ends the whole process group: pty.Start puts the agent in its own
+// session (Setsid), so dev servers and other children it started die with
+// it instead of outliving the session and its deleted worktree.
+func (p *unixPTY) Kill() error {
+	if pid := p.cmd.Process.Pid; pid > 0 {
+		if err := syscall.Kill(-pid, syscall.SIGKILL); err == nil {
+			return nil
+		}
+	}
+	return p.cmd.Process.Kill()
+}

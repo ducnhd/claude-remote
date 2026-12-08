@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -173,6 +174,21 @@ func (s *Server) handlePushKey(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"key": s.push.keys.Public, "devices": s.push.Count()})
 }
 
+// pushServiceHosts are the browsers' Web Push services (Chrome/Android,
+// Firefox, Safari/iOS, Edge). Anything else would make the server POST to an
+// arbitrary host, including ones on the Mac's own network.
+var pushServiceHosts = []string{"fcm.googleapis.com", "push.services.mozilla.com", "push.apple.com", "notify.windows.com"}
+
+func pushServiceHost(host string) bool {
+	host = strings.ToLower(host)
+	for _, h := range pushServiceHosts {
+		if host == h || strings.HasSuffix(host, "."+h) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) handlePushSubscribe(w http.ResponseWriter, r *http.Request) {
 	if !jsonPost(w, r) {
 		return
@@ -184,7 +200,7 @@ func (s *Server) handlePushSubscribe(w http.ResponseWriter, r *http.Request) {
 	}
 	// The server will POST to this URL: only ever an HTTPS push service.
 	u, err := url.Parse(sub.Endpoint)
-	if err != nil || u.Scheme != "https" || u.Host == "" || sub.Keys.P256dh == "" || sub.Keys.Auth == "" {
+	if err != nil || u.Scheme != "https" || !pushServiceHost(u.Hostname()) || sub.Keys.P256dh == "" || sub.Keys.Auth == "" {
 		writeJSONError(w, http.StatusBadRequest, "invalid subscription")
 		return
 	}
