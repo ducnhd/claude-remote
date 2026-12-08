@@ -26,7 +26,7 @@ Claude Remote is a single Go binary (`package main`) that:
 | Public `:8822` | `127.0.0.1` with tunnel, `0.0.0.0` + TLS in mode `off` | static, `/auth/scan`, `/handoff`, `/api/*`, `/ws/*`, `/health` |
 | Loopback `:8823` | always `127.0.0.1`, HTTP | `/mcp`, `/local/pair`, `/local/status`, `/health` |
 
-Behind a tunnel every request comes from `127.0.0.1`, so loopback is not proof of a local caller — the loopback mux also rejects requests with proxy headers (`viaProxy`).
+Behind a tunnel every request comes from `127.0.0.1`, so loopback is not proof of a local caller — the loopback mux also rejects requests with proxy headers (`viaProxy`). `loopbackGuard` wraps the whole loopback mux: `Host` must be a loopback name and any `Origin` must be loopback too, which stops DNS rebinding and cross-site POSTs from a page open on the Mac.
 
 ## Components
 
@@ -40,6 +40,7 @@ Behind a tunnel every request comes from `127.0.0.1`, so loopback is not proof o
 - `childEnv()` — fills `TERM`, `COLORTERM`, `LANG`, `HOME`, widens `PATH`. launchd gives none of these; without them the TUI ignores keystrokes
 
 ### VNC + clipboard (vnc.go)
+- `/ws/term` — gorilla's default origin check (Origin, when present, must match Host); never set `CheckOrigin` to always-true, the cookie is SameSite=Lax
 - `/ws/vnc` — same-origin check, dials `127.0.0.1:5900`, raw byte pipe (noVNC speaks RFB). ARD login happens in the browser. 502 with a hint if Screen Sharing is off
 - `/api/clipboard` — POST `application/json` only (forces CORS preflight), ≤64KB, runs `pbcopy` with `childEnv()` (no `LANG` → mangled UTF-8). Exists because Screen Sharing drops Unicode keysyms
 
@@ -70,4 +71,4 @@ Behind a tunnel every request comes from `127.0.0.1`, so loopback is not proof o
 - `tunnel.go` — spawns cloudflared, scrapes `*.trycloudflare.com`, restarts with backoff
 - `ratelimit.go` — per-IP token bucket on `/auth/scan` and `/handoff`; `CF-Connecting-IP` trusted only from loopback
 - `doctor.go` — `claude-remote doctor` checks, reads `/local/status`
-- `config.go` — `~/.claude-remote/config.json`: `port`, `allowed_dirs`, `claude_path` (absolute), `tunnel {mode, bin, hostname, token}`
+- `config.go` — `~/.claude-remote/config.json`: `port`, `allowed_dirs`, `claude_path` (absolute), `tunnel {mode, bin, hostname, token}` (the named-tunnel token goes to cloudflared as `TUNNEL_TOKEN`, never argv or the log)

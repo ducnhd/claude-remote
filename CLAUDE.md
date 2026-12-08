@@ -1,5 +1,3 @@
-| `wake` | `{name?: string}` | Wake a configured LAN device; without `name`, list them |
-| `/api/wol` | GET/POST | JWT | GET lists config `wake` devices; POST `{"name"}` (JSON only) sends the magic packet. Unknown names → 404, so the phone can only wake configured machines |
 # CLAUDE.md
 
 ## Project Overview
@@ -60,8 +58,7 @@ Claude calls the `handoff` MCP tool and displays QR. The `claude-remote` skill (
 Go binary (single process, two listeners when TLS active)
 ├── main.go        # CLI entry point (setup/serve/revoke/install/uninstall/status/qr/doctor)
 ├── paths.go       # Shared path safety: expandHome, resolvePath, pathWithin, withinAllowed
-├── tunnel.go      # cloudflared supervisor: quick/named,
-│                   #   wake [{name, mac, broadcast?}] (Wake-on-LAN targets) modes, URL detection, auto-restart
+├── tunnel.go      # cloudflared supervisor: quick/named/off modes, URL detection, auto-restart
 ├── ratelimit.go   # Per-IP token bucket, clientIP/viaProxy/isSecureRequest helpers
 ├── doctor.go      # `doctor` checks + /local/status client
 ├── server.go      # HTTP/HTTPS server, routes, auth cookie helper (setAuthCookie),
@@ -92,6 +89,9 @@ Go binary (single process, two listeners when TLS active)
 ├── wol.go         # Wake-on-LAN: magic packet to 255.255.255.255 + every interface's broadcast,
 │                  #   /api/wol, `wake` CLI + MCP tool; only devices listed in config "wake"
 ├── files.go       # File browser API (read-only, allowlist, ~ expansion)
+├── history.go     # Past Claude sessions of a folder, read from ~/.claude/projects/<dir>/*.jsonl
+├── upload.go      # Phone photo upload → ~/.claude-remote/uploads (HEIC → JPEG via sips),
+│                  #   Claude started with --add-dir on it
 ├── config.go      # Config loading/saving (~/.claude-remote/)
 ├── static/        # Web UI (vanilla HTML/JS/CSS, no build step)
 │   ├── index.html # Three screens: folder picker → handoff selector → chat UI
@@ -197,7 +197,7 @@ Go server (mcp.go)
 - **VNC bridge** — `/ws/vnc` only ever dials loopback `:5900`; both it and its upgrader enforce same-origin because the socket is authenticated by cookie alone. The macOS ARD login still happens end to end in noVNC
 - **Clipboard paste instead of typing** — Screen Sharing drops Unicode keysyms, so Vietnamese typed key by key never arrives. `/api/clipboard` (POST, `application/json` only to force a CORS preflight, 64KB cap) runs `pbcopy` and the page sends ⌘V
 - **Stable code signing** — Go signs ad hoc, so every rebuild re-triggers macOS folder / Full Disk Access prompts. `make install` signs with the `claude-remote-signing` identity (override `SIGN_IDENTITY`) when it exists
-- **Workspace state comes from the agent, not from guessing output** — Claude sessions get hooks (SessionStart/UserPromptSubmit/PreToolUse → working, Notification → waiting, Stop → done) through `--settings`, which adds to the user's hooks; other agents report with OSC 7501 or count as working while they print. Sessions live in memory: a restart ends them, their worktrees and branches stay on disk
+- **Workspace state comes from the agent, not from guessing output** — Claude sessions get hooks (SessionStart/UserPromptSubmit/PreToolUse → working; PermissionRequest, and Notification of type permission_prompt/elicitation_* → waiting; Stop/StopFailure → done; `idle_prompt` is ignored because it fires ~60s after Stop) through `--settings`, which adds to the user's hooks; other agents report with OSC 7501 or count as working while they print. Sessions live in memory: a restart ends them, their worktrees and branches stay on disk
 - **Status line passthrough** — the `statusLine` set via `--settings` replaces the user's, so `claude-remote statusline` records `rate_limits` and then runs the user's own command from `~/.claude/settings.json` with the same stdin
 - **launchd reload = bootout + wait + bootstrap** — `launchctl load` on a loaded job keeps the old plist and `kickstart` then dies with EX_CONFIG(78); bootout is async, so wait for the label to disappear first
 
@@ -209,6 +209,9 @@ Default: cloudflared quick tunnel. The server spawns `cloudflared tunnel --url h
 
 **Security consequences of tunnelling** (all handled, do not regress):
 - Every request arrives from `127.0.0.1`, so a loopback check is *not* proof of a local caller. `/mcp`, `/local/pair` and `/local/status` live on the loopback mux only and additionally reject requests carrying proxy headers (`viaProxy`).
+- `loopbackGuard` on that mux requires a loopback `Host` and rejects a non-loopback `Origin` (DNS rebinding, cross-site POST from a page open on the Mac).
+- `/ws/term` keeps gorilla's default origin check; never make `CheckOrigin` return true (SameSite=Lax cookie + pty = RCE from any same-site page).
+- The named-tunnel token goes to cloudflared via `TUNNEL_TOKEN`, never argv (visible in `ps`) or the log.
 - The cookie's `Secure` flag comes from `X-Forwarded-Proto`, not from local TLS, or the browser silently drops it.
 - `/auth/scan` and `/handoff` are rate limited per client IP (`CF-Connecting-IP`, trusted only from loopback).
 - Cloudflare drops idle WebSockets, so the server pings every 30s and drops clients silent for 90s.
@@ -220,7 +223,7 @@ Default: cloudflared quick tunnel. The server spawns `cloudflared tunnel --url h
 - Cookies roll over: any request past a third of the JWT lifetime gets a fresh cookie, so a phone in regular use never re-pairs
 - Handoff: MCP generates QR → phone scans `/handoff` → old cookie cleared → new JWT cookie
 - Subsequent: cookie auto-authenticates
-- Revoke: `revoke` → new secret → all cookies invalid → phone must re-scan QR
+- Revoke: `revoke` → new secret → all cookies invalid → phone must re-scan QR. The running server re-reads `secret.key` when its mtime changes, so this takes effect without a restart
 - `setAuthCookie(w, jwt)` — expires old cookie first, then sets new one (fixes stale cookie issue)
 
 ### Config
@@ -229,7 +232,9 @@ Default: cloudflared quick tunnel. The server spawns `cloudflared tunnel --url h
 ~/.claude-remote/
 ├── secret.key      # JWT signing secret (256-bit)
 ├── config.json     # port, allowed_dirs, claude_path (MUST be absolute),
-│                   #   tunnel {mode: quick|named|off, bin, hostname, token}
+│                   #   tunnel {mode: quick|named|off, bin, hostname, token},
+│                   #   wake [{name, mac, broadcast?}] (Wake-on-LAN targets)
+├── uploads/        # photos sent from the phone
 ├── sessions.json   # active device list
 ├── *.crt / *.key   # Tailscale TLS certificates (mode off only)
 └── server.log      # stdout/stderr from launchd service
@@ -251,6 +256,11 @@ Default: cloudflared quick tunnel. The server spawns `cloudflared tunnel --url h
 | `/api/files/read` | GET | JWT | Read file content |
 | `/ws/term` | WS | JWT | Terminal WebSocket (binary I/O to pty) |
 | `/ws/vnc` | WS | JWT + same-origin | noVNC ↔ macOS Screen Sharing (`127.0.0.1:5900`); 502 if Screen Sharing is off |
+| `/api/wol` | GET/POST | JWT | GET lists config `wake` devices; POST `{"name"}` (JSON only) sends the magic packet. Unknown names → 404, so the phone can only wake configured machines |
+| `/api/upload` | POST | JWT | Multipart images (≤10 files, 25MB) → saved paths for the prompt |
+| `/api/sessions` | GET | JWT | `?dir=` past Claude sessions of that folder (transcripts) |
+| `/api/sessions/messages` | GET | JWT | `?dir=&id=&limit=` messages of one past session |
+| `/api/screen/wake`, `/lock` | POST | JWT | Wake the display / sleep it (locks with "require password immediately") |
 | `/api/clipboard` | POST | JWT | `{"text":"..."}` (JSON only, ≤64KB) → `pbcopy` on the Mac |
 | `/api/screen/offer` | POST | JWT + same-origin | `{"sdp","display"}` WebRTC offer → `{"sdp","geometry"}` answer; starts capture (one viewer at a time); 409 `{"locked":true}` when the Mac is locked |
 | `/api/screen/stop` | POST | JWT + same-origin | Stop the video capture |
@@ -273,6 +283,7 @@ Default: cloudflared quick tunnel. The server spawns `cloudflared tunnel --url h
 |------|-------|-------------|
 | `handoff` | `{dir: string, mode?: "attach"\|"continue"\|"choose"}` | Generate QR + URL for phone handoff (token expires 15min). `dir` must be inside `allowed_dirs`; query params are URL-escaped so paths with spaces/`&` work |
 | `status` | `{}` | Service status, running session info, connected client count |
+| `wake` | `{name?: string}` | Wake a configured LAN device; without `name`, list them |
 
 ## Code Conventions
 
@@ -303,7 +314,7 @@ go test ./... -v -count=1       # All tests
 go test -race ./... -v -count=1 # With race detector
 ```
 
-Test files: `auth_test.go`, `wol_test.go`, `workspace_test.go`, `push_test.go`, `gitops_test.go`, `schedule_test.go`, `config_test.go`, `files_test.go`, `paths_test.go`, `ratelimit_test.go`, `terminal_test.go`, `tunnel_test.go`, `server_test.go`, `mcp_test.go`, `vnc_test.go`, `integration_test.go`, `platform_{unix,windows}_test.go`. Per-OS stand-ins for the claude process (`echoCommand`, `stubClaude`, …) live in `testcmd_{unix,windows}_test.go`; tests whose fakes are shell scripts call `skipWithoutSh`.
+Test files: `auth_test.go`, `history_test.go`, `upload_test.go`, `video_test.go`, `wol_test.go`, `workspace_test.go`, `push_test.go`, `gitops_test.go`, `schedule_test.go`, `config_test.go`, `files_test.go`, `paths_test.go`, `ratelimit_test.go`, `terminal_test.go`, `tunnel_test.go`, `server_test.go`, `mcp_test.go`, `vnc_test.go`, `integration_test.go`, `platform_{unix,windows}_test.go`. Per-OS stand-ins for the claude process (`echoCommand`, `stubClaude`, …) live in `testcmd_{unix,windows}_test.go`; tests whose fakes are shell scripts call `skipWithoutSh`.
 
 ## Deployment
 

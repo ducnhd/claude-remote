@@ -56,4 +56,4 @@ Setup tokens are **reusable until expiry**: camera apps and link previewers pref
 
 ## Revocation
 
-`claude-remote revoke` → new `secret.key`, `sessions.json` removed → every existing JWT fails signature check → re-pair with `claude-remote qr`.
+`claude-remote revoke` → new `secret.key`, `sessions.json` removed → every existing JWT fails signature check → re-pair with `claude-remote qr`. The running server notices the new file by its mtime (`Auth.currentSecret`) on the next request, so no restart is needed.

@@ -66,7 +66,7 @@ pbcopyPath = fakeScript                // writes stdin to a temp file
 ```
 
 ### Tunnel-facing security
-Requests from cloudflared arrive on loopback, so tests for `/mcp` and `/local/*` must also send proxy headers (`X-Forwarded-For`, `CF-Connecting-IP`) and expect rejection — a loopback-only check is not enough.
+Requests from cloudflared arrive on loopback, so tests for `/mcp` and `/local/*` must also send proxy headers (`X-Forwarded-For`, `CF-Connecting-IP`) and expect rejection — a loopback-only check is not enough. Build those requests with a loopback URL (`http://127.0.0.1:8823/mcp`): `httptest.NewRequest` with a bare path sets `Host: example.com`, which `loopbackGuard` rejects.
 
 ## Running Tests
 

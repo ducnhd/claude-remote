@@ -1,5 +1,7 @@
 # Claude Remote
 
+[![CI](https://github.com/ducnhd/claude-remote/actions/workflows/ci.yml/badge.svg)](https://github.com/ducnhd/claude-remote/actions/workflows/ci.yml)
+
 Control Claude Code CLI from your phone browser, anywhere. Continue sessions seamlessly between Mac and phone.
 
 ## What It Does
@@ -19,11 +21,27 @@ Your Mac runs a Go server that wraps Claude Code in a pseudo-terminal. Your phon
 - **Review and ship** — ± Changes: changed files with line counts, per-file diffs, ✨ commit message drafted by `claude -p`, Commit, Commit & push, Open pull request (`gh`)
 - **Plan usage** — 5-hour and weekly Claude plan usage in ☰ Sessions, read from the official status line data (your own status line keeps working)
 - **Automations** — prompts that start a session hourly, daily or weekly (nightly dependency bumps, weekly triage), notifying you like any session
+- **Past sessions** — browse a folder's earlier Claude conversations (read from `~/.claude/projects`) and resume one
+- **Photo upload** — send screenshots or camera photos from the phone straight into the prompt (HEIC converted to JPEG)
+- **Wake-on-LAN** — wake a sleeping Mac or PC on the same network from the phone, the CLI or Claude itself
 - **Mac screen control** — view and drive the whole Mac desktop from the phone (noVNC over macOS Screen Sharing), with a paste bar that handles Vietnamese and other non-ASCII text
 - **QR auth** — scan once, JWT cookie lasts 90 days and renews itself while you keep using it
 - **Cloudflare Tunnel** — HTTPS from anywhere with nothing installed on the phone; Tailscale/LAN still supported
 - **Self-diagnosing** — `claude-remote doctor` checks every link in the chain and prints the exact fix
 - **Auto-start** — launchd keeps server running on Mac boot; the tunnel restarts itself if it drops
+
+## claude-remote or Claude's built-in Remote Control?
+
+Claude Code now ships its own **Remote Control** (the toggle in the desktop app, `claude remote-control`, `--remote-control` or `/remote-control`): it continues a local session from claude.ai or the Claude mobile app. Both can run side by side. Use whichever fits:
+
+| | Built-in Remote Control | claude-remote |
+|---|---|---|
+| Needs | a claude.ai subscription login | nothing but your Mac and a browser |
+| Client | Claude app / claude.ai | any phone browser (PWA) |
+| Agents | Claude Code | Claude, Codex, OpenCode, Gemini, any CLI |
+| Terminal | rendered by Claude | the real TUI, quick keys, Vietnamese IME |
+| Extras | — | Mac screen + video, Wake-on-LAN, worktree sessions, commit/PR, automations, photo upload, push |
+| Data path | Anthropic relay | your Mac only (Cloudflare Tunnel or Tailscale) |
 
 ## Quick Start
 
