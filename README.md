@@ -150,6 +150,14 @@ The certificate does not need to be trusted. Grant the permissions one last time
 
 Windows 10 1809+ / Windows 11 is supported. Claude runs in a ConPTY pseudo-console instead of a Unix pty; everything else (tunnel, QR pairing, handoff, MCP, file browser, history, uploads) works the same.
 
+**Quickest: release build + stable URL in one command** (PowerShell; installs cloudflared, asks you to approve it in the browser once, creates the tunnel and DNS record if needed, installs the latest release and the logon task):
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ducnhd/claude-remote/master/scripts/named-tunnel.ps1))) -Tunnel claude-remote-win -Hostname win.example.com
+```
+
+From source instead:
+
 ```powershell
 winget install GoLang.Go
 winget install --id Cloudflare.cloudflared
@@ -280,7 +288,7 @@ Certificates last 90 days; `claude-remote doctor` warns before they expire. Run 
 
 On your phone (connected to Tailscale):
 - Open Safari/Chrome → `https://<your-hostname>.ts.net:8822/health`
-- Should show `{"status":"ok","version":"0.2.0"}`
+- Should show `{"status":"ok","version":"0.2.1"}`
 
 ## How It Works
 

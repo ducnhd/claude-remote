@@ -111,7 +111,8 @@ Go binary (single process, two listeners when TLS active)
 ├── launchd/
 │   └── com.claude-remote.plist  # __HOME__ placeholder, templated by `make install`
 └── scripts/
-    └── install.ps1  # Windows `make install`: build, copy exe + static\ to ~\bin, register task
+    ├── install.ps1  # Windows `make install`: build, copy exe + static\ to ~\bin, register task
+    └── named-tunnel.ps1 # Windows: latest release + cloudflared login/tunnel/DNS + named-mode config, one command
 ```
 
 ### Web UI Flow
