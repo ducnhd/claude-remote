@@ -218,10 +218,15 @@ func tunnelChecks(cfg *Config, st *localStatus) []check {
 		out = append(out, check{"Tunnel", statusWarn, "cannot tell — server is not running", "claude-remote serve"})
 	case st.TunnelState == "up" && st.TunnelURL != "":
 		detail := st.TunnelURL
-		if err := probeURL(st.TunnelURL + "/health"); err != nil {
+		switch access, err := probeURL(st.TunnelURL + "/health"); {
+		case err != nil:
 			out = append(out, check{"Tunnel", statusWarn, detail + " (health probe failed: " + err.Error() + ")",
 				"check your internet connection"})
-		} else {
+		case access:
+			// Only Cloudflare's edge answered: the server behind it is not
+			// proven reachable, but the login page means the tunnel is up.
+			out = append(out, check{"Tunnel", statusOK, detail + " (behind Cloudflare Access: login page reached)", ""})
+		default:
 			out = append(out, check{"Tunnel", statusOK, detail + " (reachable)", ""})
 		}
 	default:
@@ -295,15 +300,25 @@ func portInUse(port int) bool {
 	return true
 }
 
-func probeURL(url string) error {
-	client := &http.Client{Timeout: 8 * time.Second}
+// probeURL fetches a health URL without following redirects. access is
+// true when Cloudflare Access answered instead (a redirect to its login page
+// or its WWW-Authenticate challenge): the tunnel is up, the origin unseen.
+func probeURL(url string) (access bool, err error) {
+	client := &http.Client{
+		Timeout:       8 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	resp, err := client.Get(url)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("status %d", resp.StatusCode)
+	if strings.HasPrefix(resp.Header.Get("WWW-Authenticate"), "Cloudflare-Access") ||
+		strings.Contains(resp.Header.Get("Location"), ".cloudflareaccess.com/") {
+		return true, nil
 	}
-	return nil
+	if resp.StatusCode != http.StatusOK {
+		return false, fmt.Errorf("status %d", resp.StatusCode)
+	}
+	return false, nil
 }

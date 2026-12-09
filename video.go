@@ -195,6 +195,11 @@ func (vs *videoSession) awaitReady(ctx context.Context, stderr io.Reader) (json.
 				}
 			}
 		}
+		if err := sc.Err(); err != nil {
+			// An over-long line ends the scan, not the helper: report it.
+			log.Printf("screencap output: %v", err)
+			send(result{err: fmt.Errorf("screencap output: %w", err)})
+		}
 		send(result{err: errors.New("screencap exited before capturing")})
 		close(vs.events)
 	}()

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -36,7 +37,7 @@ func fakeScreencap(t *testing.T, stderrLines ...string) (dir string) {
 	sb.WriteString("echo \"$@\" >> ran.txt\n")
 	sb.WriteString("if [ \"$1\" = state ]; then echo '{\"locked\":false,\"displays\":[]}'; exit 0; fi\n")
 	for _, l := range stderrLines {
-		sb.WriteString("echo '" + l + "' >&2\n")
+		fmt.Fprintf(&sb, "echo '%s' >&2\n", l)
 	}
 	sb.WriteString("while :; do cat frames.bin; sleep 0.03; done\n")
 	path := filepath.Join(dir, "screencap")

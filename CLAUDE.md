@@ -321,7 +321,7 @@ go test ./... -v -count=1       # All tests
 go test -race ./... -v -count=1 # With race detector
 ```
 
-Test files: `auth_test.go`, `history_test.go`, `upload_test.go`, `video_test.go`, `wol_test.go`, `workspace_test.go`, `push_test.go`, `gitops_test.go`, `schedule_test.go`, `config_test.go`, `files_test.go`, `paths_test.go`, `ratelimit_test.go`, `terminal_test.go`, `tunnel_test.go`, `server_test.go`, `mcp_test.go`, `vnc_test.go`, `integration_test.go`, `platform_{unix,windows}_test.go`. Per-OS stand-ins for the claude process (`echoCommand`, `stubClaude`, …) live in `testcmd_{unix,windows}_test.go`; tests whose fakes are shell scripts call `skipWithoutSh`.
+Test files: `auth_test.go`, `doctor_test.go`, `pty_unix_test.go`, `history_test.go`, `upload_test.go`, `video_test.go`, `wol_test.go`, `workspace_test.go`, `push_test.go`, `gitops_test.go`, `schedule_test.go`, `config_test.go`, `files_test.go`, `paths_test.go`, `ratelimit_test.go`, `terminal_test.go`, `tunnel_test.go`, `server_test.go`, `mcp_test.go`, `vnc_test.go`, `integration_test.go`, `platform_{unix,windows}_test.go`. Per-OS stand-ins for the claude process (`echoCommand`, `stubClaude`, …) live in `testcmd_{unix,windows}_test.go`; tests whose fakes are shell scripts call `skipWithoutSh`.
 
 ## Deployment
 

@@ -231,6 +231,11 @@ func (tn *TunnelManager) scan(r io.Reader) {
 			tn.setState(tn.currentState(), strings.TrimSpace(line))
 		}
 	}
+	// A line over the buffer (or a read error) stops scanning early; the URL
+	// may never be seen, so say why.
+	if err := sc.Err(); err != nil {
+		log.Printf("cloudflared output: %v", err)
+	}
 }
 
 func (tn *TunnelManager) currentState() string {
