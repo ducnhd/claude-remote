@@ -64,6 +64,7 @@
       <form id="login-form">
         <h2>Mac login</h2>
         <p>Your macOS user name and password. They go straight to Screen Sharing and are never stored.</p>
+        <p id="login-err" hidden style="color:#f87171"></p>
         <input id="login-user" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="User name">
         <input id="login-pass" type="password" autocomplete="current-password" placeholder="Password">
         <button type="submit">Connect</button>
@@ -154,6 +155,7 @@
     const statusEl = document.getElementById('screen-status');
     const dot = document.getElementById('status-dot');
     const login = document.getElementById('login');
+    const loginErr = document.getElementById('login-err');
     const userEl = document.getElementById('login-user');
     const passEl = document.getElementById('login-pass');
     const kbd = document.getElementById('kbd-input');
@@ -164,6 +166,8 @@
     let cmdOn = false;
     let connected = false;
     let authFailed = false;
+    let authError = '';  // shown on the login box the next time it opens
+    let dropRetries = 0; // automatic reconnects after an unexpected drop
 
     try { userEl.value = localStorage.getItem('vnc-user') || ''; } catch (e) {}
 
@@ -190,6 +194,8 @@
       rfb._sock._websocket.addEventListener('message', (e) => { rxBytes += e.data.byteLength || 0; lastRx = Date.now(); });
       rfb.addEventListener('connect', () => {
         connected = true;
+        authError = '';
+        dropRetries = 0;
         login.classList.remove('show');
         setStatus('Connected', true);
         screenCmd('wake'); // never start on a black, sleeping display
@@ -200,8 +206,19 @@
       });
       rfb.addEventListener('disconnect', () => {
         login.classList.remove('show');
-        if (connected) {
-          setStatus('Disconnected — tap ↻ to reconnect', false);
+        // Taps, keys and zoom all go over this connection, video only shows
+        // pixels: never leave it closed silently behind a playing video.
+        if (authFailed) {
+          // Ask again right away, with the reason on the login box.
+          setTimeout(connect, 500);
+        } else if (connected) {
+          if (dropRetries < 3) {
+            dropRetries++;
+            setStatus('Connection dropped — reconnecting…', false);
+            setTimeout(connect, 1500);
+          } else {
+            setStatus('Disconnected — tap ↻ to reconnect', false);
+          }
         } else if (!authFailed) {
           // A failed handshake is usually Screen Sharing being off, or the
           // session cookie having expired (the proxy answers 401/502).
@@ -214,6 +231,8 @@
         const types = (e.detail && e.detail.types) || ['username', 'password'];
         const needUser = types.includes('username');
         userEl.hidden = !needUser;
+        loginErr.textContent = authError;
+        loginErr.hidden = !authError;
         login.classList.add('show');
         setStatus('Waiting for ' + hostName + ' login…', false);
         (needUser && !userEl.value ? userEl : passEl).focus();
@@ -221,7 +240,8 @@
       rfb.addEventListener('securityfailure', (e) => {
         // The disconnect that follows must not replace this message.
         authFailed = true;
-        setStatus('Login failed: ' + (e.detail.reason || 'wrong user name or password'), false);
+        authError = 'Login failed: ' + (e.detail.reason || 'wrong user name or password');
+        setStatus(authError, false);
       });
       rfb.addEventListener('desktopname', (e) => {
         if (connected) setStatus('Connected · ' + e.detail.name, true);
