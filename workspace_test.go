@@ -213,6 +213,7 @@ func TestLiveSessionInWorktree(t *testing.T) {
 
 func TestLiveStartRejects(t *testing.T) {
 	s, jwt, repo := workspaceServer(t)
+	outside := t.TempDir() // exists on every OS (unlike /etc), not under allowed_dirs
 	cases := []struct {
 		name string
 		body map[string]any
@@ -221,7 +222,7 @@ func TestLiveStartRejects(t *testing.T) {
 	}{
 		{"no cookie", map[string]any{"dir": repo, "agent": "fake"}, "", http.StatusUnauthorized},
 		{"unknown agent", map[string]any{"dir": repo, "agent": "rm"}, jwt, http.StatusBadRequest},
-		{"outside allowed dirs", map[string]any{"dir": "/etc", "agent": "fake"}, jwt, http.StatusForbidden},
+		{"outside allowed dirs", map[string]any{"dir": outside, "agent": "fake"}, jwt, http.StatusForbidden},
 		{"worktree outside git", map[string]any{"dir": s.config.AllowedDirs[0], "agent": "fake", "worktree": true}, jwt, http.StatusBadRequest},
 	}
 	for _, tc := range cases {

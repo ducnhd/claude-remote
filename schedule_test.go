@@ -85,8 +85,9 @@ func TestAutomationsAPI(t *testing.T) {
 	if sc.ID == "" || sc.NextRun.IsZero() || sc.Name != "nightly" {
 		t.Fatalf("saved %+v", sc)
 	}
+	outside, _ := json.Marshal(t.TempDir()) // exists on every OS, not under allowed_dirs
 	for body, want := range map[string]int{
-		`{"dir":"/etc","prompt":"x","every":"hour"}`:                      403,
+		`{"dir":` + string(outside) + `,"prompt":"x","every":"hour"}`:     403,
 		`{"dir":"` + repo + `","agent":"rm","prompt":"x","every":"hour"}`: 400,
 		`{"dir":"` + repo + `","prompt":"x","every":"day","time":"9"}`:    400,
 		`{"action":"delete","id":"nope"}`:                                 404,
