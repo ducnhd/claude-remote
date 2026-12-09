@@ -80,6 +80,17 @@ Set the `tunnel` block in `~/.claude-remote/config.json`:
 "tunnel": { "mode": "named", "hostname": "claude.example.com", "token": "eyJ..." }
 ```
 
+Setting up a named tunnel from the CLI (one tunnel and hostname per machine, so each Mac or PC keeps its own URL):
+
+```bash
+cloudflared tunnel login                                  # once per machine: pick your zone in the browser
+cloudflared tunnel create claude-remote-mac
+cloudflared tunnel route dns claude-remote-mac mac.example.com
+cloudflared tunnel token claude-remote-mac                # paste into "token", keep it out of git and chat
+```
+
+A tunnel made this way has no ingress rules: claude-remote points it at itself (`TUNNEL_URL`), so nothing else needs configuring. A tunnel made in the Cloudflare dashboard uses the dashboard's public hostname instead; set its service to `http://127.0.0.1:8822`.
+
 With a tunnel enabled the server binds `127.0.0.1` only — cloudflared is the sole way in, and `/mcp` plus the pairing endpoints stay on the loopback listener where the tunnel cannot reach them.
 
 ## Install as Service

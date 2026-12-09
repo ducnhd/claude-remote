@@ -201,11 +201,15 @@ func (tn *TunnelManager) args() []string {
 }
 
 // env is cloudflared's environment; a named tunnel reads its credential from
-// TUNNEL_TOKEN.
+// TUNNEL_TOKEN and its origin from TUNNEL_URL.
 func (tn *TunnelManager) env() []string {
 	env := os.Environ()
 	if tn.cfg.Mode == TunnelNamed {
-		env = append(env, "TUNNEL_TOKEN="+tn.cfg.Token)
+		// TUNNEL_URL is the origin of a locally managed tunnel (made with
+		// `cloudflared tunnel create`), which has no ingress rules and would
+		// otherwise send traffic to localhost:8080. Dashboard-managed tunnels
+		// ignore it in favour of their public hostname settings.
+		env = append(env, "TUNNEL_TOKEN="+tn.cfg.Token, "TUNNEL_URL="+tn.localURL)
 	}
 	return env
 }

@@ -21,6 +21,9 @@ func TestTunnelArgs(t *testing.T) {
 	if !slices.Contains(named.env(), "TUNNEL_TOKEN=secret-token") {
 		t.Error("named tunnel must pass the token in TUNNEL_TOKEN")
 	}
+	if !slices.Contains(named.env(), "TUNNEL_URL=http://127.0.0.1:8822") {
+		t.Error("named tunnel must point a locally managed tunnel at the server")
+	}
 }
 
 func TestTunnelScanExtractsURL(t *testing.T) {
