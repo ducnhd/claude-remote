@@ -39,7 +39,13 @@ func fakeScreencap(t *testing.T, stderrLines ...string) (dir string) {
 	for _, l := range stderrLines {
 		fmt.Fprintf(&sb, "echo '%s' >&2\n", l)
 	}
-	sb.WriteString("while :; do cat frames.bin; sleep 0.03; done\n")
+	// Like the real binary, exit when stdin closes: the server stops capture
+	// by closing stdin, and its 2s kill fallback never fires once the test
+	// binary has exited, so a loop that ignored stdin outlived every run.
+	// The frames.bin check also ends the loop once t.TempDir is removed.
+	sb.WriteString("(while [ -f frames.bin ]; do cat frames.bin; sleep 0.03; done) &\n")
+	sb.WriteString("cat >/dev/null\n")
+	sb.WriteString("kill $! 2>/dev/null\n")
 	path := filepath.Join(dir, "screencap")
 	if err := os.WriteFile(path, []byte(sb.String()), 0o700); err != nil {
 		t.Fatal(err)
