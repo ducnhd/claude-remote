@@ -269,7 +269,7 @@ Certificates last 90 days; `claude-remote doctor` warns before they expire. Run 
 
 On your phone (connected to Tailscale):
 - Open Safari/Chrome → `https://<your-hostname>.ts.net:8822/health`
-- Should show `{"status":"ok","version":"0.1.0"}`
+- Should show `{"status":"ok","version":"0.2.0"}`
 
 ## How It Works
 
