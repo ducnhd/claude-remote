@@ -12,6 +12,12 @@ import (
 // echoCommand prints its arguments.
 func echoCommand() (string, []string) { return "echo", nil }
 
+// printCommand prints msg and stays alive: on macOS a process that exits
+// at once can take its last output with it when the pty closes.
+func printCommand(msg string) (string, []string) {
+	return "sh", []string{"-c", `echo "$0"; read x`, msg}
+}
+
 // catCommand echoes its input back.
 func catCommand() (string, []string) { return "cat", nil }
 

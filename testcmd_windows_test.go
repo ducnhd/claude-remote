@@ -13,6 +13,9 @@ import (
 // echoCommand prints its arguments.
 func echoCommand() (string, []string) { return "cmd.exe", []string{"/c", "echo"} }
 
+// printCommand prints msg (ConPTY keeps output after the process exits).
+func printCommand(msg string) (string, []string) { return "cmd.exe", []string{"/c", "echo", msg} }
+
 // catCommand echoes its input back: cmd.exe's own line editor does.
 func catCommand() (string, []string) { return "cmd.exe", nil }
 

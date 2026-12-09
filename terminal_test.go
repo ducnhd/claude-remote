@@ -45,8 +45,8 @@ func TestRingBufferReplay(t *testing.T) {
 }
 
 func TestTerminalSpawnEcho(t *testing.T) {
-	name, args := echoCommand()
-	tm := NewTerminalManager(name, append(args, "hello from pty"))
+	name, args := printCommand("hello from pty")
+	tm := NewTerminalManager(name, args)
 	if err := tm.StartInDir(""); err != nil {
 		t.Fatal(err)
 	}
